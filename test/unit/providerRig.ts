@@ -1,3 +1,6 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { Uri } from '../mocks/vscode';
 import { newSweepAimPolicy } from '../../src/imageCompareProvider';
 import { TransportBudget, resolveTransportBudgetBytes } from '../../src/transportBudget';
@@ -21,6 +24,35 @@ export function thumbnailServiceStub(
     thumbTierStats: emptyTierStats,
     thumbPackLoadStat: emptyPackLoadStat
   };
+}
+
+/** Two modalities, two tuples: deleting one slot leaves its tuple and its column alive, so the delete posts `fileDeleted`. */
+export function imageFixture(tmpRoots: string[], prefix: string): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tmpRoots.push(root);
+  for (const mod of ['gt', 'pred']) {
+    fs.mkdirSync(path.join(root, mod));
+    for (const n of ['a.png', 'b.png']) fs.writeFileSync(path.join(root, mod, n), '');
+  }
+  return root;
+}
+
+/** A panel the real openCompare binds to; `send` delivers a webview message to whichever state is listening. */
+export function fakePanel(posted: unknown[]) {
+  let deliver: ((m: unknown) => unknown) | undefined;
+  const panel = {
+    visible: true,
+    webview: {
+      html: '',
+      cspSource: 'vscode-webview:',
+      asWebviewUri: (u: unknown) => u,
+      postMessage: (msg: unknown) => { posted.push(msg); return Promise.resolve(true); },
+      onDidReceiveMessage: (listener: (m: unknown) => unknown) => { deliver = listener; return { dispose: () => { deliver = undefined; } }; }
+    },
+    onDidDispose: () => ({ dispose: () => undefined }),
+    onDidChangeViewState: () => ({ dispose: () => undefined })
+  };
+  return { panel: panel as unknown as import('vscode').WebviewPanel, send: (m: unknown) => deliver?.(m) };
 }
 
 export interface PanelStateOptions {

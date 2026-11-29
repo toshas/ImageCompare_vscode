@@ -413,7 +413,9 @@ fixed.
   `standalone published comparison ...` view tests in `test/webview/standalone-build.spec.ts` and
   the three `restoresView` tests in `test/webview/published-affordances.spec.ts`, each watched
   failing against a deliberate break of its rule. The restore plan itself is mutation-covered, in
-  `test/unit/viewState.test.ts`.
+  `test/unit/viewState.test.ts`, and so is the extension's flag, in `test/unit/viewPerTab.test.ts`.
+  No layer runs VS Code keeping a tab's webview state across an HTML reset or a window reload: that
+  is manual check 7.
 - **The carousel's DOM shape, by mutation.** Tile counts and layout are not Vitest-reachable. What
   stands in: `test/webview/column-virtualization.spec.ts` asserts that doubling the modalities adds
   no DOM, that the materialized columns are contiguous and correctly placed, and that scrolling
@@ -539,6 +541,10 @@ fixed.
   order-fragile (any earlier test that activates burns the window) and costs 16s of wall clock:
   unattractive rather than impossible. Calling `activate` directly would break the activation test
   beside it. Pinning it needs the function exported, a production change, not a test one.
+- **The session-reload wiring.** No layer tests the gate's dispose on close or the two triggers in `resolveCustomEditor`: the session-file watcher and the tab turning active.
+
+  `test/unit/sessionReload.test.ts` pins the decisions, and `test/unit/releasedStatePosts.test.ts`
+  drives the provider's `releasePanel`.
 - **The webview's pixels.** The Playwright layer drives the real bundle but asserts logic through
   the state hook — no pixel snapshots — so canvas rendering and visual layout are verified by eye
   (the demo gallery and the manual checks below).
@@ -1406,6 +1412,15 @@ fixed.
   (NTFS reads the colon as a stream separator and silently creates `a`). That test now skips on
   Windows, where there is no such name to map.
 
+- **An open session tab ignored edits to its session file** *(fixed)* — VS Code only reveals an open
+  custom editor, so a rewritten `.imagecompare` never reached its tab. `sessionReload.ts` now reloads
+  it in place, pinned by `test/unit/sessionReload.test.ts` (`docs/session-files.md: session-edit-reloads`).
+
+- **A released comparison posted into its reloaded tab** *(fixed)* — a reload keeps the panel, so a
+  slot delete that finished after the release posted `fileDeleted` with the old session's indices.
+  Every post now goes through one guarded function, pinned by `test/unit/releasedStatePosts.test.ts`
+  (`docs/session-files.md: released-state-never-posts`).
+
 ## The generated-output rule
 
 **A generator writes only into a directory `.gitignore` already covers — and it writes.** Not a style
@@ -1494,6 +1509,11 @@ run in the integration layer; placeholders and webview interactions run in the P
    readout; open ▦ and tap a tile. Emulated touch is not evidence for any of it: the drag's worst
    bug, a pill's `lostpointercapture` bubbling to the row, never fires under CDP touch emulation
    (docs/pointer-input.md: only-row-capture-ends-drag).
+7. A tab keeps its view (docs/session-files.md, "The view lives with the tab"):
+   1. Navigate, reorder and zoom, then edit the session file. The tab reloads at the same row and
+      order.
+   2. Run "Developer: Reload Window". The view comes back.
+   3. Close the tab and reopen the file. It starts at the first row.
 
 ## Debug logging
 

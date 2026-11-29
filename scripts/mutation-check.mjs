@@ -2068,8 +2068,8 @@ const mutations = [
     name: 'provider: the ready mark taken after the pending-debug flush (the flush migrates from `other` into boot)',
     file: 'src/imageCompareProvider.ts',
     suite: 'test/unit/openRollup.test.ts',
-    find: "        if (state.openMarks) state.openMarks.readyAt = Date.now();\n        state.webviewReady = true;\n        for (const msg of state.pendingDebugMessages) {\n          state.panel.webview.postMessage({ type: '_debug', msg });\n        }\n        state.pendingDebugMessages = [];",
-    replace: "        state.webviewReady = true;\n        for (const msg of state.pendingDebugMessages) {\n          state.panel.webview.postMessage({ type: '_debug', msg });\n        }\n        state.pendingDebugMessages = [];\n        if (state.openMarks) state.openMarks.readyAt = Date.now();",
+    find: "        if (state.openMarks) state.openMarks.readyAt = Date.now();\n        state.webviewReady = true;\n        for (const msg of state.pendingDebugMessages) {\n          this.postToPanel(state, { type: '_debug', msg });\n        }\n        state.pendingDebugMessages = [];",
+    replace: "        state.webviewReady = true;\n        for (const msg of state.pendingDebugMessages) {\n          this.postToPanel(state, { type: '_debug', msg });\n        }\n        state.pendingDebugMessages = [];\n        if (state.openMarks) state.openMarks.readyAt = Date.now();",
     killedBy: 'ready-mark placement test (the flush belongs to `other`; boot ends where the handler begins)'
   },
   {
@@ -3069,8 +3069,8 @@ const mutations = [
     name: 'root edge: the folder no longer named',
     file: 'src/imageCompareProvider.ts',
     suite: 'test/unit/pollCost.test.ts',
-    find: "    state.panel.webview.postMessage({ type: 'rootMissing', path: missing ? state.baseUri.fsPath : null });",
-    replace: "    state.panel.webview.postMessage({ type: 'rootMissing', path: null });",
+    find: "    this.postToPanel(state, { type: 'rootMissing', path: missing ? state.baseUri.fsPath : null });",
+    replace: "    this.postToPanel(state, { type: 'rootMissing', path: null });",
     killedBy: 'root-gone test (the extension knows the path, and a nameless notice is the vague one it replaced)'
   },
   {
@@ -3680,6 +3680,64 @@ const mutations = [
     find: "saved !== null && typeof saved === 'object' ? saved as Record<string, unknown> : {}",
     replace: "saved as Record<string, unknown>",
     killedBy: "malformed-save test (a bad stored value must never break the page)"
+  },
+
+  // ── Session reload: an edited session file reloads its open tab (docs/session-files.md: session-edit-reloads) ──
+  {
+    name: 'session reload: unchanged bytes reload anyway',
+    file: 'src/sessionReload.ts',
+    suite: 'test/unit/sessionReload.test.ts',
+    find: '      if (this.disposed || text === this.loaded) return;',
+    replace: '      if (this.disposed) return;',
+    killedBy: 'unchanged-bytes test (a touch or a reveal with no edit never reloads)'
+  },
+  {
+    name: 'session reload: a second open starts while the first is still running',
+    file: 'src/sessionReload.ts',
+    suite: 'test/unit/sessionReload.test.ts',
+    find: '    if (this.running) {',
+    replace: '    if (false) {',
+    killedBy: 'in-progress test (a trigger during a reload waits for it to settle)'
+  },
+  {
+    name: 'session reload: a trigger during a reload is lost',
+    file: 'src/sessionReload.ts',
+    suite: 'test/unit/sessionReload.test.ts',
+    find: '      this.again = true;',
+    replace: '      this.again = false;',
+    killedBy: 'in-progress test (once the reload settles, one more reload with the latest bytes)'
+  },
+  {
+    name: 'session reload: the baseline stays at the first open',
+    file: 'src/sessionReload.ts',
+    suite: 'test/unit/sessionReload.test.ts',
+    find: '      this.loaded = text;',
+    replace: '',
+    killedBy: 'baseline test (a trigger that reads the reloaded text does nothing)'
+  },
+  {
+    name: 'session reload: dispose leaves the gate armed',
+    file: 'src/sessionReload.ts',
+    suite: 'test/unit/sessionReload.test.ts',
+    find: '    this.disposed = true;\n    if (this.pending !== undefined) this.io.timers.clearTimer(this.pending);',
+    replace: '',
+    killedBy: 'dispose test (no read, no reload and no armed timer after the tab closes)'
+  },
+  {
+    name: 'released state: the one post path forwards a released state\'s post (docs/session-files.md: released-state-never-posts)',
+    file: 'src/imageCompareProvider.ts',
+    suite: 'test/unit/releasedStatePosts.test.ts',
+    find: '    if (state.disposed) return Promise.resolve(false);\n    return state.panel.webview.postMessage(msg);',
+    replace: '    return state.panel.webview.postMessage(msg);',
+    killedBy: 'slot-delete test (a delete that finishes after the release posts nothing)'
+  },
+  {
+    name: 'view per tab: the extension\'s capability record drops restoresView (docs/session-files.md: view-lives-with-the-tab)',
+    file: 'src/imageCompareProvider.ts',
+    suite: 'test/unit/viewPerTab.test.ts',
+    find: 'exportPptx: true, copyResults: false, restoresView: true },',
+    replace: 'exportPptx: true, copyResults: false },',
+    killedBy: 'init test (the init the extension sends states restoresView)'
   }
 ];
 
