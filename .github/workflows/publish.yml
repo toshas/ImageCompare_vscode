@@ -241,8 +241,11 @@ jobs:
         with:
           name: vsix-linux-x64
       - name: Install the VSIX into VSCodium and verify it registers
+        # Authenticated: runners share IPs, and an anonymous API call there can hit the per-IP rate limit.
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          TAG=$(curl -s https://api.github.com/repos/VSCodium/vscodium/releases/latest | python3 -c "import json,sys; print(json.load(sys.stdin)['tag_name'])")
+          TAG=$(curl -s -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/VSCodium/vscodium/releases/latest | python3 -c "import json,sys; print(json.load(sys.stdin)['tag_name'])")
           curl -sL -o codium.tar.gz "https://github.com/VSCodium/vscodium/releases/download/$TAG/VSCodium-linux-x64-$TAG.tar.gz"
           mkdir codium && tar xzf codium.tar.gz -C codium
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libnss3 libgbm1 libasound2t64 || sudo apt-get install -y -qq xvfb libnss3 libgbm1 libasound2
