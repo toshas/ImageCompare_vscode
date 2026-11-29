@@ -105,15 +105,30 @@ device decides, not the host. A device in the touch layout adds `touch-ui` to `b
   (350 ms within 10 px) flips to the previous modality until the finger lifts, as holding Space
   does. Two fingers pinch-zoom about their midpoint and pan; lifting one never turns the other
   into a swipe. A tap on the zoom readout resets zoom and pan.
-- **Gestures load nothing.** Each calls the action its key calls (`stepModality`, `loadTuple`, the
-  Space swap), so dwell, priorities and column reports apply exactly as they do to keys.
+- **The copy button** is to the right of ▦, in the same style, with a copy icon. A tap copies the
+  image on screen, as Copy Image and `Ctrl`+`C` do, and shows the same "Image copied" or "Copy
+  failed" toast. The button shows in every comparison with an image, also in a single-tuple one that
+  has no ▦. The tap starts the write at once and gives the clipboard the PNG as a promise, because
+  WebKit refuses a write that starts after the tap (`copy-writes-inside-the-tap`).
+- **The file name**: touch and hold (350 ms within 10 px) shows the full text in a tooltip above
+  the bar, until the finger lifts. The name is cut with an ellipsis when the bar is too narrow. A
+  tap does nothing.
+- **The pill row**: two fingers pinch it. Spread them to show more of each derived name, and pinch
+  them to show less. A derived name first shows at most 20 characters. The limit scales with the
+  distance between the fingers, from 6 characters up to the full name. It stays for the visit. A
+  session file's labels always show in full (`session-labels-shown-in-full`). The pill
+  under the midpoint of the fingers stays under it. A pinch never lifts, moves or selects a pill
+  (`row-pinch-never-reorders`).
+- **Gestures load nothing.** Each image and strip gesture calls the action its key calls
+  (`stepModality`, `loadTuple`, the Space swap), so dwell, priorities and column reports apply
+  exactly as they do to keys. The file-name hold and the row pinch change only what the bar shows.
 - **Off in this layout**:
   - the Tools panel (and with it crop and PPTX);
   - the strip's resize handle;
   - the vote circles on tiles;
   - the pill path tooltip;
-  - every context menu: Android opens one on any long press, and here a long press is the flip or
-    the pill lift;
+  - every context menu: Android opens one on any long press, and here a long press is the flip, the
+    pill lift or the file-name hold;
   - text selection, the long-press callout, the tap highlight, image dragging, and the browser's own
     pinch and pan.
 - The pills' hover look applies only under `(hover: hover)`, so a tapped pill is not left enlarged.
@@ -144,6 +159,15 @@ device decides, not the host. A device in the touch layout adds `touch-ui` to `b
 - **`strip-offset-from-one-helper`** — the strip's horizontal offset into the image area comes only
   from `carouselOffsetPx()`; the phone strip covers the image instead of standing beside it, and a
   site that still reads `CAROUSEL_WIDTH` misplaces zoom, pan and the crop overlay by the strip's width.
-- **`gestures-load-nothing`** — a touch gesture calls the action its key calls and nothing else; it
-  never requests images or touches the loading machinery itself.
+- **`gestures-load-nothing`** — no touch gesture requests images or touches the loading machinery
+  itself. An image or strip gesture calls the action its key calls and nothing else; the file-name
+  hold and the row pinch change only what the bar shows.
+- **`copy-writes-inside-the-tap`** — the copy button calls `navigator.clipboard.write` before its tap
+  handler returns, with the PNG as a promise in the `ClipboardItem`. A write that waits for the
+  encode is refused on iOS, and no check here runs WebKit.
+- **`row-pinch-never-reorders`** — a pinch on the pill row changes only how much of each derived name
+  shows. It never lifts, moves or selects a pill. A second finger before the lift cancels the hold
+  and starts the pinch; a pill that is already lifted ignores a second finger.
+- **`session-labels-shown-in-full`** — a session file's labels are the user's words, so no limit cuts
+  them, the pinch's included. Only a name derived from a directory is cut.
 - **`touch-opens-no-menu`** — in the touch layout no long press opens a context menu, anywhere.

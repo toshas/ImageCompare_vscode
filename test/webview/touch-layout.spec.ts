@@ -1,8 +1,9 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, Page } from '@playwright/test';
 import { loadInited, getState, hideModalityViaMenu, wallOffset } from './helpers';
 import { DEFAULT_SPEC, FixtureSpec } from '../fixtures/messages';
 import { TouchDriver, centreOf } from './touchDriver';
 import { WEBVIEW_STYLES } from '../../src/webviewShell';
+import { makeSolidPng } from '../fixtures/synthetic';
 
 /**
  * The touch layout (docs/pointer-input.md, "The touch layout"), on the real bundle. A `hasTouch`
@@ -24,6 +25,7 @@ test.describe('touch layout gate', () => {
     await loadInited(page);
     expect(await page.evaluate(() => document.body.classList.contains('touch-ui'))).toBe(false);
     await expect(page.locator('#strip-btn')).toBeHidden();
+    await expect(page.locator('#copy-btn')).toBeHidden();
     await expect(page.locator('#carousel')).toBeVisible();
     await expect(page.locator('#viewer')).not.toHaveClass(/strip-closed/);
     const { offset, width } = await page.evaluate(() => ({
@@ -296,11 +298,162 @@ test.describe('touch layout (coarse pointer)', () => {
     await touch.tap(await centreOf(page, '#help-btn'));
     await expect(page.locator('#help-modal')).toHaveClass(/active/);
     const help = await page.locator('#help-modal').innerText();
-    for (const row of ['Touch', 'Swipe ← →', 'Swipe ↑ ↓', 'Touch and hold', 'Hold a pill, then drag', 'Pinch', 'Two-finger drag', '▦', 'Zoom readout']) {
+    for (const row of ['Touch', 'Swipe ← →', 'Swipe ↑ ↓', 'Touch and hold', 'Hold a pill, then drag', 'Pinch', 'Two-finger drag', '▦', 'Zoom readout', 'Copy button', 'Hold the file name', 'Pinch the pills']) {
       expect(help).toContain(row);
     }
     expect(help).not.toContain('Keyboard Shortcuts');
     expect(help).not.toContain('Ctrl/Cmd+C');
     expect(help).not.toContain('Drag a pill');
+  });
+});
+
+// Long derived names, enough of them that the row scrolls, so the pinch's anchor has room to act.
+const PINCH_NAME = (i: number) => `run_${i}_depth_anything_v2_large`; // 29 characters
+const PINCH: FixtureSpec = { ...DEFAULT_SPEC, modalities: Array.from({ length: 8 }, (_, i) => PINCH_NAME(i)) };
+
+/** Pill `i`'s text. */
+const pillText = (page: Page, i: number) =>
+  page.locator('#modality-selector .modality-btn').nth(i).textContent();
+
+test.describe('touch layout: the copy button, the file-name hold and the row pinch', () => {
+  test.use({ hasTouch: true });
+
+  test('the copy button writes inside the tap, its PNG a promise of the image on screen at full size, and toasts', async ({ page }) => {
+    await loadInited(page);
+    // The second modality gets its own size, so the copied PNG names the image on screen.
+    const dataUrl = 'data:image/png;base64,' + makeSolidPng(200, 120, [10, 200, 60]).toString('base64');
+    await page.evaluate((m) => (window as any).__ic_send(m), { type: 'image', tupleIndex: 0, modalityIndex: 1, dataUrl, width: 200, height: 120 });
+    const touch = await TouchDriver.attach(page);
+    await touch.tap(await centreOf(page, '#modality-selector .modality-btn >> nth=1'));
+    await expect.poll(async () => (await getState(page)).currentModalityIndex).toBe(1);
+    await page.evaluate(() => {
+      const w = window as any;
+      w.__writes = [];
+      w.__writesAtHandlerEnd = -1;
+      w.ClipboardItem = function (this: { data: unknown }, data: unknown) { this.data = data; };
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { write: (items: unknown[]) => { w.__writes.push(items); return Promise.resolve(); } },
+      });
+      // Registered after the bundle's own listener, so it runs as that handler has returned.
+      document.getElementById('copy-btn')!.addEventListener('click', () => { w.__writesAtHandlerEnd = w.__writes.length; });
+    });
+    await expect(page.locator('#copy-btn')).toBeVisible();
+    await touch.tap(await centreOf(page, '#copy-btn'));
+    await expect.poll(() => page.evaluate(() => (window as any).__writesAtHandlerEnd)).toBe(1);
+    const png = await page.evaluate(async () => {
+      const value = (window as any).__writes[0][0].data['image/png'];
+      const isPromise = value instanceof Promise;
+      const blob: Blob = await value;
+      const bmp = await createImageBitmap(blob);
+      return { isPromise, type: blob.type, width: bmp.width, height: bmp.height };
+    });
+    expect(png).toEqual({ isPromise: true, type: 'image/png', width: 200, height: 120 });
+    await expect(page.locator('#copy-toast')).toHaveText('Image copied');
+  });
+
+  test('the copy button shows in a single-tuple comparison, which has no ▦, and sits right of ▦ where there is one', async ({ page }) => {
+    await loadInited(page, { ...DEFAULT_SPEC, tupleNames: ['solo'] });
+    await expect(page.locator('#strip-btn')).toBeHidden();
+    await expect(page.locator('#copy-btn')).toBeVisible();
+    expect(await page.locator('#copy-btn').evaluate((el) => { const r = el.getBoundingClientRect(); return [r.width, r.height]; })).toEqual([40, 40]);
+    await loadInited(page);
+    const strip = (await page.locator('#strip-btn').boundingBox())!;
+    const copy = (await page.locator('#copy-btn').boundingBox())!;
+    expect(copy.x).toBeGreaterThanOrEqual(strip.x + strip.width);
+  });
+
+  test('holding the file name shows it in full above the bar until the finger lifts; a tap or a moved finger shows nothing', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 760 });
+    const long = 'a_scene_name_long_enough_that_a_phone_bar_cuts_it_with_an_ellipsis';
+    await loadInited(page, { ...DEFAULT_SPEC, tupleNames: [long, 'b', 'c'] });
+    const nameEl = page.locator('#status-name');
+    // The bar does cut it, so the tooltip is the only place the whole name shows.
+    expect(await nameEl.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    const full = (await nameEl.textContent())!;
+    expect(full).toContain(long);
+    const tip = page.locator('#name-tooltip');
+    const touch = await TouchDriver.attach(page);
+    const c = await centreOf(page, '#status-name');
+
+    await touch.tap(c);
+    await page.waitForTimeout(500);
+    await expect(tip).toBeHidden();
+
+    await touch.start(c);
+    await touch.move({ x: c.x + 15, y: c.y });
+    await page.waitForTimeout(500);
+    await expect(tip).toBeHidden();
+    await touch.end();
+
+    await touch.start(c);
+    await page.waitForTimeout(150);
+    await expect(tip).toBeHidden();
+    await page.waitForTimeout(350);
+    await expect(tip).toBeVisible();
+    await expect(tip).toHaveText(full);
+    const box = await page.evaluate(() => ({
+      tip: document.getElementById('name-tooltip')!.getBoundingClientRect().toJSON(),
+      bar: document.getElementById('info')!.getBoundingClientRect().toJSON(),
+      vw: window.innerWidth,
+    }));
+    expect(box.tip.bottom).toBeLessThanOrEqual(box.bar.top);
+    expect(box.tip.left).toBeGreaterThanOrEqual(0);
+    expect(box.tip.right).toBeLessThanOrEqual(box.vw);
+    expect(box.tip.top).toBeGreaterThanOrEqual(0);
+    await touch.end();
+    await expect(tip).toBeHidden();
+    await expect(page.locator('#context-menu')).not.toHaveClass(/visible/);
+  });
+
+  test('pinching the pill row shows more or less of each derived name, keeps the pill under the midpoint, and never lifts, moves or selects a pill', async ({ page }) => {
+    await loadInited(page, PINCH);
+    expect(await pillText(page, 1)).toBe('run_1_depth_anythin\u2026');
+    const touch = await TouchDriver.attach(page);
+    // Pill 2: the two pills before it grow by more than half its width, so it leaves the midpoint unless the row scrolls.
+    const c = await centreOf(page, '#modality-selector .modality-btn >> nth=2');
+    // Spread from 40 px to 120 px over ~500 ms, well past the 300 ms a hold takes to lift.
+    await touch.start({ x: c.x - 20, y: c.y }, { x: c.x + 20, y: c.y });
+    for (let i = 1; i <= 20; i++) {
+      await touch.move({ x: c.x - 20 - 2 * i, y: c.y }, { x: c.x + 20 + 2 * i, y: c.y });
+      await page.waitForTimeout(25);
+    }
+    expect(await page.locator('.pill-dragging').count()).toBe(0);
+    expect(await pillText(page, 1)).toBe(PINCH_NAME(1));
+    expect(await pillText(page, 0)).toBe(PINCH_NAME(0));
+    const r = (await page.locator('#modality-selector .modality-btn').nth(2).boundingBox())!;
+    expect(Math.abs(r.x + r.width / 2 - c.x)).toBeLessThanOrEqual(4);
+    await touch.end();
+    let s = await getState(page);
+    expect(s.modalityOrder).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(s.currentModalityIndex).toBe(0);
+
+    // Pinched to a tenth: the floor of 6 characters, five and an ellipsis.
+    const c2 = await centreOf(page, '#modality-selector .modality-btn >> nth=1');
+    await touch.start({ x: c2.x - 80, y: c2.y }, { x: c2.x + 80, y: c2.y });
+    for (let i = 1; i <= 18; i++) {
+      await touch.move({ x: c2.x - 80 + 4 * i, y: c2.y }, { x: c2.x + 80 - 4 * i, y: c2.y });
+      await page.waitForTimeout(16);
+    }
+    await touch.end();
+    expect(await pillText(page, 1)).toBe('run_1\u2026');
+    expect(await pillText(page, 7)).toBe('run_7\u2026');
+    s = await getState(page);
+    expect(s.modalityOrder).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(s.currentModalityIndex).toBe(0);
+  });
+
+  test('a session file\'s labels stay in full through a pinch', async ({ page }) => {
+    await loadInited(page, { ...PINCH, labelsExplicit: true });
+    expect(await pillText(page, 1)).toBe(PINCH_NAME(1));
+    const touch = await TouchDriver.attach(page);
+    const c = await centreOf(page, '#modality-selector .modality-btn >> nth=1');
+    await touch.start({ x: c.x - 80, y: c.y }, { x: c.x + 80, y: c.y });
+    for (let i = 1; i <= 18; i++) {
+      await touch.move({ x: c.x - 80 + 4 * i, y: c.y }, { x: c.x + 80 - 4 * i, y: c.y });
+      await page.waitForTimeout(16);
+    }
+    await touch.end();
+    for (let i = 0; i < 8; i++) expect(await pillText(page, i)).toBe(PINCH_NAME(i));
   });
 });

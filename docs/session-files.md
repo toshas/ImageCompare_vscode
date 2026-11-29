@@ -129,8 +129,9 @@ leaves and re-enters, which made it look intermittent.
 Directories from different sources often share basenames. `disambiguateDirectoryNames()` resolves
 collisions by walking leftward one segment at a time until names are unique — but directories that
 diverge near the filesystem root get *names* the length of a full path. The pill never shows that
-much: `pillLabel()` in `main.ts` cuts an auto-derived name to 19 chars plus an ellipsis — so the cost
-is not an oversized pill but an uninformative one, since two names sharing a long leading run
+much: `pillLabel()` in `webview/pillLabel.ts` cuts an auto-derived name to 19 chars plus an
+ellipsis by default, a limit the touch layout's pinch changes (docs/pointer-input.md, "The pill
+row" in "The touch layout") — so the cost is not an oversized pill but an uninformative one, since two names sharing a long leading run
 truncate to the same string. The untruncated name is still what `results.txt`, the watchers and
 `findImageForModality()` carry. `labels` let the caller name the modalities itself, and an explicit
 label is exempt from the truncation.

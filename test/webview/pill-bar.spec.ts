@@ -3,8 +3,9 @@ import { loadInited, pillRowSettled } from './helpers';
 import { DEFAULT_SPEC, FixtureSpec } from '../fixtures/messages';
 
 /**
- * The pill bar's layout (#info): nothing takes space before the pill row, and an end pill's painted
- * extent — its :hover scale plus the current pill's 2px outer ring — stays inside the row's clip.
+ * The pill bar's layout (#info): nothing takes space before the pill row (in the touch layout, only
+ * the copy button), and an end pill's painted extent — its :hover scale plus the current pill's 2px
+ * outer ring — stays inside the row's clip.
  * Pure CSS in webviewShell.ts, so outside the Vitest-only mutation harness (docs/testing.md, "What
  * nothing covers").
  */
@@ -123,11 +124,19 @@ test.describe('pill bar layout (desktop)', () => {
 test.describe('pill bar layout (coarse pointer)', () => {
   test.use({ hasTouch: true });
 
-  test('a single-tuple comparison (no ▦) has nothing before the pill row either', async ({ page }) => {
+  test('a single-tuple comparison (no ▦) has only the copy button before the pill row', async ({ page }) => {
     await loadInited(page, ONE_TUPLE);
     expect(await page.evaluate(() => document.body.classList.contains('touch-ui'))).toBe(true);
     await expect(page.locator('#strip-btn')).toBeHidden();
-    await expectNoLead(page);
+    const g = await barLead(page);
+    // The hidden ▦ box takes no width and no gap; the row starts one flex gap after the copy button.
+    expect(g.buttonsWidth).toBe(0);
+    const { copyRight, gap } = await page.evaluate(() => ({
+      copyRight: document.getElementById('copy-btn')!.getBoundingClientRect().right - document.getElementById('info')!.getBoundingClientRect().left,
+      gap: parseFloat(getComputedStyle(document.getElementById('info')!).columnGap),
+    }));
+    expect(copyRight).toBeCloseTo(g.padding + 40, 1);
+    expect(g.rowLead).toBeCloseTo(copyRight + gap, 1);
   });
 
   // A phone's tap leaves :hover on the pill until the next tap elsewhere; emulated taps set no :hover,

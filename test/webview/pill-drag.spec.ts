@@ -475,6 +475,26 @@ test.describe('pill drag-reorder (touch)', () => {
     await expect.poll(async () => (await getState(page)).currentModalityIndex).toBe(1);
   });
 
+  test('a second finger while a pill is lifted is ignored: no pinch, no second lift, and the drag goes on to its drop', async ({ page }) => {
+    await loadInited(page, FOUR);
+    const touch = await TouchDriver.attach(page);
+    const { x0, y, x1 } = await dropX(page, 0, 2);
+    const other = await centreOf(page, pill(3));
+    await touch.start({ x: x0, y });
+    await expect(page.locator(pill(0))).toHaveClass(/pill-dragging/, { timeout: 2000 });
+    // CDP presses only the points new to the sequence: finger 1 lands on pill 3 and stays past a hold.
+    await touch.start({ x: x0, y }, other);
+    await page.waitForTimeout(400);
+    for (let i = 1; i <= 8; i++) {
+      await touch.move({ x: x0 + ((x1 - x0) * i) / 8, y }, { x: other.x + 5 * i, y: other.y });
+      await page.waitForTimeout(16);
+    }
+    await expect(page.locator('#modality-selector .modality-btn.pill-dragging')).toHaveCount(1);
+    expect(await page.locator('#modality-selector .modality-btn').allTextContents()).toEqual(['A', 'B', 'C', 'D']);
+    await touch.end();
+    expect((await getState(page)).modalityOrder).toEqual([1, 2, 0, 3]);
+  });
+
   test("a lostpointercapture at the lifted pill mid-drag does not end the drag (the real-Android hand-over)", async ({ page }) => {
     await loadInited(page, FOUR);
     await page.evaluate(() => {

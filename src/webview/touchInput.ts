@@ -1,4 +1,4 @@
-/** The touch layout's gestures on the image and the strip, plus its menu suppression; every gesture calls an action its key also calls (docs/pointer-input.md). */
+/** The touch layout's gestures on the image, the strip and the file name, plus its menu suppression; every image and strip gesture calls an action its key also calls (docs/pointer-input.md). */
 
 /** What a gesture may do: only the actions the keys already take, never a load (docs/pointer-input.md: gestures-load-nothing). */
 export interface TouchActions {
@@ -115,4 +115,27 @@ export function installTouchInput(viewerEl: HTMLElement, stripEl: HTMLElement, a
     if (drag?.moved) { e.preventDefault(); e.stopPropagation(); }
     drag = null;
   }, true);
+}
+
+/** Touch and hold on `el` (HOLD_MS within SLOP_PX) calls `show`, and the finger's lift or cancel calls `hide`; a tap or an early move shows nothing. */
+export function installHold(el: HTMLElement, show: () => void, hide: () => void): void {
+  let held: { id: number; x: number; y: number; timer: number } | null = null;
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch' || held) return;
+    // Captured, so the lift reaches `el` wherever the finger ends.
+    try { el.setPointerCapture(e.pointerId); } catch { /* the pointer may already be gone */ }
+    held = { id: e.pointerId, x: e.clientX, y: e.clientY, timer: window.setTimeout(show, HOLD_MS) };
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (held && e.pointerId === held.id && Math.hypot(e.clientX - held.x, e.clientY - held.y) > SLOP_PX) clearTimeout(held.timer);
+  });
+  const end = (e: PointerEvent) => {
+    if (!held || e.pointerId !== held.id) return;
+    clearTimeout(held.timer);
+    held = null;
+    hide();
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('lostpointercapture', end);
 }

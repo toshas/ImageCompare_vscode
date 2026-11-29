@@ -211,7 +211,11 @@ a device whose primary pointer is a finger it switches to a touch layout:
 - touch and hold to flip to the previous modality until you lift, as holding `Space` does;
 - pinch to zoom and drag with two fingers to pan; tap the zoom readout to reset;
 - hold a pill until it lifts, then drag it to reorder;
-- **▦** opens the film strip as a full-width picker; tapping a tile jumps there and closes it.
+- pinch the pills to show more or less of each folder name (a session file's labels always show in
+  full);
+- hold the file name to see it in full until you lift;
+- **▦** opens the film strip as a full-width picker; tapping a tile jumps there and closes it;
+- the copy button beside **▦** copies the image on screen.
 
 The Tools panel (crop, delete, PPTX), context menus, pill tooltips and vote circles are off there:
 voting takes a keyboard (`Enter`), and a crop rectangle can only be drawn with a mouse. A desktop,

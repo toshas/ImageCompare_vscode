@@ -601,6 +601,48 @@ const mutations = [
     replace: '  if (j < from && j > to) return shift;',
     killedBy: 'slotShift moving-left test (pill 1 shifts by +24 when 3 hovers over slot 1)'
   },
+
+  // ── The touch layout's row pinch, label limit and copy button (docs/pointer-input.md) ──
+  {
+    name: 'pillDrag: a second finger before the lift starts a press, not a pinch (row-pinch-never-reorders)',
+    file: 'src/webview/pillDrag.ts',
+    suite: 'test/unit/pillDragPinch.test.ts',
+    find: '    if (touch && press?.touch && actions.onPinch) {',
+    replace: '    if (false && touch && press?.touch && actions.onPinch) {',
+    killedBy: 'second-finger test (the second finger\'s hold lifts a pill and no pinch starts)'
+  },
+  {
+    name: 'pillDrag: a lifted pill takes a second finger as a new press (row-pinch-never-reorders)',
+    file: 'src/webview/pillDrag.ts',
+    suite: 'test/unit/pillDragPinch.test.ts',
+    find: '    if (drag || pinch || e.button !== 0) return;',
+    replace: '    if (pinch || e.button !== 0) return;',
+    killedBy: 'lifted-pill test (the still second finger lifts a second pill)'
+  },
+  {
+    name: 'pillDrag: one finger lifting leaves the pinch running (row-pinch-never-reorders)',
+    file: 'src/webview/pillDrag.ts',
+    suite: 'test/unit/pillDragPinch.test.ts',
+    find: '    if (pinch && (e.pointerId === pinch.a || e.pointerId === pinch.b)) pinch = null;',
+    replace: '    /* mutated: a lift never ends the pinch */',
+    killedBy: 'row-free-again test (the stale pinch swallows the next tap, so no pill is clicked)'
+  },
+  {
+    name: 'pillLabel: a session label is cut like a derived name (session-labels-shown-in-full)',
+    file: 'src/webview/pillLabel.ts',
+    suite: 'test/unit/pillLabel.test.ts',
+    find: '  if (labelsExplicit || name.length <= limit) return name;',
+    replace: '  if (name.length <= limit) return name;',
+    killedBy: 'session-label test (a 33-character label shows in full at limits 20 and 6)'
+  },
+  {
+    name: 'imageClipboard: the write waits for the PNG encode (copy-writes-inside-the-tap)',
+    file: 'src/webview/imageClipboard.ts',
+    suite: 'test/unit/imageClipboard.test.ts',
+    find: "  return clipboard.write([new Item({ 'image/png': png })]);",
+    replace: "  return png.then((b) => clipboard.write([new Item({ 'image/png': b })]));",
+    killedBy: 'write-before-returning test (no write has started when copyCanvasNow returns)'
+  },
   {
     name: 'contextMenu: capability gate ignored (a host is offered an item it cannot serve)',
     file: 'src/webview/contextMenuModel.ts',
