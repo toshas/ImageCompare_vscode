@@ -64,6 +64,7 @@ This is a VSCode extension for comparing multiple images with multiple modalitie
 
 - **`extension.ts`** - Entry point; registers the `openInCompare` command (which persists the selection as a session file) and the `.imagecompare` custom editor; prunes old generated session files on activation
 - **`sessionFile.ts`** - Session file parsing/validation, label application, session file name suggestion
+- **`sessionReload.ts`** - When an open session tab reloads from its edited file — the debounce, the byte compare, one open at a time per tab, over host-supplied timers and IO → `docs/session-files.md`
 - **`watcherLogic.ts`** - Helpers for the file-watching subsystem — rename disambiguation, index re-shifting on removal, natural-order row insertion, and mode-aware modality insertion; unit-tested in `test/unit/watcherLogic.test.ts`
 - **`pollPlan.ts`** - Poll-cycle decisions — barren-dir listing policy, snapshot name/fingerprint diffing, same-cycle rename pairing — shared by the provider's existence sweep and the standalone poll → `docs/file-watching.md`
 - **`workPool.ts`** - The bounded priority pool every image read/decode is scheduled through, crop and PPTX export included → `docs/loading-architecture.md`
@@ -95,6 +96,7 @@ This is a VSCode extension for comparing multiple images with multiple modalitie
 - **`ppmxParser.ts`** - Custom float32 grayscale image format parser
 - **`types.ts`** - Shared TypeScript interfaces and message types
 - **`webview/main.ts`** - WebView UI (carousel, zoom/pan, keyboard navigation, floating panel, winner voting)
+- **`webview/comparisonModel.ts`** - The comparison model: tuples, one record per modality in original order, the display `order`, winners and hidden in original indices; each structural change one pure function returning the new model and its index remap → `docs/tuple-matching.md`
 - **`webview/emptyNotice.ts`** - What an emptied comparison says instead of drawing — the terminal notice, and the folder-gone wording → `docs/loading-architecture.md`
 - **`webview/modalityVisibility.ts`** - Hidden-pill keyboard-cycling target selection → `docs/session-files.md`
 - **`webview/axisScroll.ts`** - The one rule every scrollable axis obeys — centre the selection (optionally snapped to the item pitch), clamp to the content — plus what a wheel notch is worth with Alt held, linear and multiplicative → `docs/loading-architecture.md`

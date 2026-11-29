@@ -666,6 +666,102 @@ const mutations = [
     killedBy: 'failure-tone test (a failure is toned error and offers nothing)'
   },
   {
+    name: 'comparisonModel: a removal carries display indices as if they were original (the previous order ignored)',
+    file: 'src/webview/comparisonModel.ts',
+    suite: 'test/unit/comparisonModel.test.ts',
+    find: '      const o = m.order[d];',
+    replace: '      const o = asOriginal(d);',
+    killedBy: 'removal arrangement test (shown C A D B, A removed: display 0 -> 0, 2 -> 1, 3 -> 2)'
+  },
+  {
+    name: 'comparisonModel: a removal resets the arrangement to identity (docs/tuple-matching.md: rearrangement-survives-removal)',
+    file: 'src/webview/comparisonModel.ts',
+    suite: 'test/unit/comparisonModel.test.ts',
+    find: '  return changed(m, { tuples, modalities: records, order }, {',
+    replace: '  return changed(m, { tuples, modalities: records, order: records.map((_, i) => asOriginal(i)) }, {',
+    killedBy: 'removal arrangement test (C A D B, A removed -> C D B, order [1, 2, 0])'
+  },
+  {
+    name: 'comparisonModel: a removal lands each display index as if the new order were identity (docs/tuple-matching.md: rearrangement-survives-removal)',
+    file: 'src/webview/comparisonModel.ts',
+    suite: 'test/unit/comparisonModel.test.ts',
+    find: '      return carried === null ? null : toDisplay(carried, order);',
+    replace: '      return carried === null ? null : asDisplay(carried);',
+    killedBy: 'removal arrangement test (display remap [0, null, 1, 2, null], not [1, null, 2, 0, null])'
+  },
+  {
+    name: 'comparisonModel: an insert resets the arrangement to identity',
+    file: 'src/webview/comparisonModel.ts',
+    suite: 'test/unit/comparisonModel.test.ts',
+    find: '    order: inserted.order.map(asOriginal),',
+    replace: '    order: inserted.order.map((_, i) => asOriginal(i)),',
+    killedBy: 'insert arrangement test (C A D B + E at original 1 -> C A E D B)'
+  },
+  {
+    name: 'comparisonModel: an insert leaves the display index at the insertion point unshifted',
+    file: 'src/webview/comparisonModel.ts',
+    suite: 'test/unit/comparisonModel.test.ts',
+    find: '    display: d => asDisplay(d >= displayPos ? d + 1 : d),',
+    replace: '    display: d => asDisplay(d > displayPos ? d + 1 : d),',
+    killedBy: 'insert display-shift test (D at display 2 moves to 3)'
+  },
+  {
+    name: 'comparisonModel: a move remaps original-indexed votes as if they were display indices',
+    file: 'src/webview/comparisonModel.ts',
+    suite: 'test/unit/comparisonModel.test.ts',
+    find: '    modality: same,\n    display: d => asDisplay(movedIndex(d, from, to)),',
+    replace: '    modality: o => asOriginal(movedIndex(o, from, to)),\n    display: d => asDisplay(movedIndex(d, from, to)),',
+    killedBy: 'move test (votes stay [[0, 3], [2, 1], [1, 0]] in original space)'
+  },
+  {
+    name: 'comparisonModel: a move leaves the selection behind its column',
+    file: 'src/webview/comparisonModel.ts',
+    suite: 'test/unit/comparisonModel.test.ts',
+    find: '    display: d => asDisplay(movedIndex(d, from, to)),',
+    replace: '    display: same,',
+    killedBy: 'move selection test (0 -> 2 maps displays to [2, 0, 1, 3])'
+  },
+  {
+    name: 'comparisonModel: a tuple insert leaves the row at the insertion point (and its vote) unshifted',
+    file: 'src/webview/comparisonModel.ts',
+    suite: 'test/unit/comparisonModel.test.ts',
+    find: '  const tupleMap = (t: TupleIndex) => asTuple(t >= at ? t + 1 : t);',
+    replace: '  const tupleMap = (t: TupleIndex) => asTuple(t > at ? t + 1 : t);',
+    killedBy: 'tuple-added test (the vote on t1 moves to row 2)'
+  },
+  {
+    name: 'comparisonModel: a tuple removal leaves later rows (and their votes) unshifted',
+    file: 'src/webview/comparisonModel.ts',
+    suite: 'test/unit/comparisonModel.test.ts',
+    find: '  const tupleMap = (t: TupleIndex) => (t === at ? null : asTuple(t > at ? t - 1 : t));',
+    replace: '  const tupleMap = (t: TupleIndex) => (t === at ? null : asTuple(t));',
+    killedBy: 'tuple-removed test (the vote on t2 moves to row 1)'
+  },
+  {
+    name: 'comparisonModel: an insert leaves original indices at the wire index unshifted (docs/file-watching.md: reindex-in-lockstep)',
+    file: 'src/webview/comparisonModel.ts',
+    suite: 'test/unit/comparisonModel.test.ts',
+    find: '    modality: o => asOriginal(o >= w ? o + 1 : o),',
+    replace: '    modality: o => asOriginal(o > w ? o + 1 : o),',
+    killedBy: 'insert remap test (original 1 moves to 2; hidden [3, 0] -> [4, 0])'
+  },
+  {
+    name: 'comparisonModel: the hidden set is not carried through the remap (docs/file-watching.md: reindex-in-lockstep)',
+    file: 'src/webview/comparisonModel.ts',
+    suite: 'test/unit/comparisonModel.test.ts',
+    find: '    if (o2 !== null) hidden.add(o2);',
+    replace: '    if (o2 !== null) hidden.add(o);',
+    killedBy: 'insert and removal tests (hidden [3, 0] -> [4, 0] on insert, -> [2] on removal)'
+  },
+  {
+    name: 'comparisonModel: a removal drops the column but shifts no later index (docs/file-watching.md: reindex-in-lockstep)',
+    file: 'src/webview/comparisonModel.ts',
+    suite: 'test/unit/comparisonModel.test.ts',
+    find: '    const shifted = shiftIndexAfterRemoval(o, removed);',
+    replace: '    const shifted = o === removed ? null : o;',
+    killedBy: 'removal tests (originals [null, 0, 1, 2]; votes [[0, 2], [2, 0]])'
+  },
+  {
     name: 'modalityVisibility: insert anchor broken (new modality always lands first)',
     file: 'src/webview/modalityVisibility.ts',
     suite: 'test/unit/modalityVisibility.test.ts',
@@ -2068,8 +2164,8 @@ const mutations = [
     name: 'provider: the ready mark taken after the pending-debug flush (the flush migrates from `other` into boot)',
     file: 'src/imageCompareProvider.ts',
     suite: 'test/unit/openRollup.test.ts',
-    find: "        if (state.openMarks) state.openMarks.readyAt = Date.now();\n        state.webviewReady = true;\n        for (const msg of state.pendingDebugMessages) {\n          state.panel.webview.postMessage({ type: '_debug', msg });\n        }\n        state.pendingDebugMessages = [];",
-    replace: "        state.webviewReady = true;\n        for (const msg of state.pendingDebugMessages) {\n          state.panel.webview.postMessage({ type: '_debug', msg });\n        }\n        state.pendingDebugMessages = [];\n        if (state.openMarks) state.openMarks.readyAt = Date.now();",
+    find: "        if (state.openMarks) state.openMarks.readyAt = Date.now();\n        state.webviewReady = true;\n        for (const msg of state.pendingDebugMessages) {\n          this.postToPanel(state, { type: '_debug', msg });\n        }\n        state.pendingDebugMessages = [];",
+    replace: "        state.webviewReady = true;\n        for (const msg of state.pendingDebugMessages) {\n          this.postToPanel(state, { type: '_debug', msg });\n        }\n        state.pendingDebugMessages = [];\n        if (state.openMarks) state.openMarks.readyAt = Date.now();",
     killedBy: 'ready-mark placement test (the flush belongs to `other`; boot ends where the handler begins)'
   },
   {
@@ -3069,8 +3165,8 @@ const mutations = [
     name: 'root edge: the folder no longer named',
     file: 'src/imageCompareProvider.ts',
     suite: 'test/unit/pollCost.test.ts',
-    find: "    state.panel.webview.postMessage({ type: 'rootMissing', path: missing ? state.baseUri.fsPath : null });",
-    replace: "    state.panel.webview.postMessage({ type: 'rootMissing', path: null });",
+    find: "    this.postToPanel(state, { type: 'rootMissing', path: missing ? state.baseUri.fsPath : null });",
+    replace: "    this.postToPanel(state, { type: 'rootMissing', path: null });",
     killedBy: 'root-gone test (the extension knows the path, and a nameless notice is the vague one it replaced)'
   },
   {
@@ -3896,6 +3992,64 @@ const mutations = [
     find: "saved !== null && typeof saved === 'object' ? saved as Record<string, unknown> : {}",
     replace: "saved as Record<string, unknown>",
     killedBy: "malformed-save test (a bad stored value must never break the page)"
+  },
+
+  // ── Session reload: an edited session file reloads its open tab (docs/session-files.md: session-edit-reloads) ──
+  {
+    name: 'session reload: unchanged bytes reload anyway',
+    file: 'src/sessionReload.ts',
+    suite: 'test/unit/sessionReload.test.ts',
+    find: '      if (this.disposed || text === this.loaded) return;',
+    replace: '      if (this.disposed) return;',
+    killedBy: 'unchanged-bytes test (a touch or a reveal with no edit never reloads)'
+  },
+  {
+    name: 'session reload: a second open starts while the first is still running',
+    file: 'src/sessionReload.ts',
+    suite: 'test/unit/sessionReload.test.ts',
+    find: '    if (this.running) {',
+    replace: '    if (false) {',
+    killedBy: 'in-progress test (a trigger during a reload waits for it to settle)'
+  },
+  {
+    name: 'session reload: a trigger during a reload is lost',
+    file: 'src/sessionReload.ts',
+    suite: 'test/unit/sessionReload.test.ts',
+    find: '      this.again = true;',
+    replace: '      this.again = false;',
+    killedBy: 'in-progress test (once the reload settles, one more reload with the latest bytes)'
+  },
+  {
+    name: 'session reload: the baseline stays at the first open',
+    file: 'src/sessionReload.ts',
+    suite: 'test/unit/sessionReload.test.ts',
+    find: '      this.loaded = text;',
+    replace: '',
+    killedBy: 'baseline test (a trigger that reads the reloaded text does nothing)'
+  },
+  {
+    name: 'session reload: dispose leaves the gate armed',
+    file: 'src/sessionReload.ts',
+    suite: 'test/unit/sessionReload.test.ts',
+    find: '    this.disposed = true;\n    if (this.pending !== undefined) this.io.timers.clearTimer(this.pending);',
+    replace: '',
+    killedBy: 'dispose test (no read, no reload and no armed timer after the tab closes)'
+  },
+  {
+    name: 'released state: the one post path forwards a released state\'s post (docs/session-files.md: released-state-never-posts)',
+    file: 'src/imageCompareProvider.ts',
+    suite: 'test/unit/releasedStatePosts.test.ts',
+    find: '    if (state.disposed) return Promise.resolve(false);\n    return state.panel.webview.postMessage(msg);',
+    replace: '    return state.panel.webview.postMessage(msg);',
+    killedBy: 'slot-delete test (a delete that finishes after the release posts nothing)'
+  },
+  {
+    name: 'view per tab: the extension\'s capability record drops restoresView (docs/session-files.md: view-lives-with-the-tab)',
+    file: 'src/imageCompareProvider.ts',
+    suite: 'test/unit/viewPerTab.test.ts',
+    find: 'exportPptx: true, copyResults: false, restoresView: true },',
+    replace: 'exportPptx: true, copyResults: false },',
+    killedBy: 'init test (the init the extension sends states restoresView)'
   }
 ];
 
