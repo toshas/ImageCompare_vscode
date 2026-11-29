@@ -20,9 +20,9 @@ import { closeContextMenu, isContextMenuOpen, openContextMenu } from './contextM
 import { NoticeEvent, buildNotice } from './noticeChannel';
 import { centreOffset, scrollStep, wheelPixels, zoomFactor } from './axisScroll';
 import { ColumnWindow, MIN_TILE_PITCH, columnLeft, columnPoolSize, columnWindow } from './columnWindow';
-import { installPillDrag } from './pillDrag';
+import { installPillDrag, relabelUnder } from './pillDrag';
 import { installHold, installTouchInput } from './touchInput';
-import { DEFAULT_LABEL_LIMIT, pillLabel, pinchedLimit } from './pillLabel';
+import { DEFAULT_LABEL_LIMIT, pillLabel, pinchedLimit, wheeledLimit } from './pillLabel';
 import { copyCanvasNow } from './imageClipboard';
 import { buildSavedView, planRestore } from './viewState';
 import type { DeleteUnit } from '../modePolicy';
@@ -194,9 +194,16 @@ function setPptxBusy(busy: boolean): void {
 
 // Session-file labels are user-authored: show them in full, never truncated.
 let labelsExplicit = false;
-// How much of a derived name a pill shows; a row pinch changes it for the visit, nothing saves it.
+// How much of a derived name a pill shows, kept unrounded; a row pinch or Ctrl+wheel changes it for the visit, nothing saves it.
 let labelLimit = DEFAULT_LABEL_LIMIT;
 let pinchLimit0 = DEFAULT_LABEL_LIMIT;
+const longestName = () => Math.max(...model.modalities.map((m) => m.name.length));
+/** Stores the unrounded limit; the row is repainted only when the rounded one changes. */
+function setLabelLimit(next: number): void {
+  const shown = Math.round(labelLimit);
+  labelLimit = next;
+  if (Math.round(next) !== shown) updateModalitySelector();
+}
 
 // What this host can serve. Capability, never identity: no branch here asks whether it is VS Code (docs/standalone.md: affordances-rendered-by-the-webview).
 let capabilities: HostCapabilities = NO_HOST_CAPABILITIES;
@@ -281,10 +288,7 @@ function setupEventListeners() {
     // Only the touch layout pinches the row (docs/pointer-input.md: row-pinch-never-reorders).
     ...(touchUi ? {
       onPinchStart: () => { pinchLimit0 = labelLimit; },
-      onPinch: (scale: number) => {
-        const next = pinchedLimit(pinchLimit0, scale, Math.max(...model.modalities.map((m) => m.name.length)));
-        if (next !== labelLimit) { labelLimit = next; updateModalitySelector(); }
-      },
+      onPinch: (scale: number) => setLabelLimit(pinchedLimit(pinchLimit0, scale, longestName())),
     } : {}),
   });
 
@@ -2554,8 +2558,14 @@ function queueCarouselWheel(delta: number): void {
   });
 }
 
-/** Wheel over the pill strip scrolls it, but only while it actually overflows — otherwise it would swallow a scroll meant for something else. */
+/** Ctrl+wheel (a trackpad pinch too) over the pill strip resizes the names under the pointer, overflow or not, so the page never zooms here (docs/pointer-input.md, "How much of a name a pill shows"); a plain wheel scrolls the strip only while it overflows, so it never swallows a scroll meant for something else. */
 function handlePillWheel(e: WheelEvent) {
+  if (e.ctrlKey) {
+    e.preventDefault();
+    const px = wheelPixels(e.deltaY, e.deltaMode, modalitySelectorEl.clientHeight, modalitySelectorEl.clientWidth);
+    relabelUnder(modalitySelectorEl, e.clientX, () => setLabelLimit(wheeledLimit(labelLimit, px, longestName())));
+    return;
+  }
   if (modalitySelectorEl.scrollWidth <= modalitySelectorEl.clientWidth) return;
   e.preventDefault();
   const raw = e.deltaX !== 0 ? e.deltaX : e.deltaY;

@@ -631,9 +631,25 @@ const mutations = [
     name: 'pillLabel: a session label is cut like a derived name (session-labels-shown-in-full)',
     file: 'src/webview/pillLabel.ts',
     suite: 'test/unit/pillLabel.test.ts',
-    find: '  if (labelsExplicit || name.length <= limit) return name;',
-    replace: '  if (name.length <= limit) return name;',
+    find: '  if (labelsExplicit || name.length <= shown) return name;',
+    replace: '  if (name.length <= shown) return name;',
     killedBy: 'session-label test (a 33-character label shows in full at limits 20 and 6)'
+  },
+  {
+    name: 'pillLabel: Ctrl+wheel up shows less (the step direction inverted)',
+    file: 'src/webview/pillLabel.ts',
+    suite: 'test/unit/pillLabel.test.ts',
+    find: '  return pinchedLimit(limit, Math.pow(WHEEL_STEP, -deltaPx / 100), longest);',
+    replace: '  return pinchedLimit(limit, Math.pow(WHEEL_STEP, deltaPx / 100), longest);',
+    killedBy: 'Ctrl+wheel step test (-100 px from 20 gives 17.39, not 23)'
+  },
+  {
+    name: 'pillLabel: the limit is rounded at every step, so small steps never leave a bound',
+    file: 'src/webview/pillLabel.ts',
+    suite: 'test/unit/pillLabel.test.ts',
+    find: '  return Math.max(MIN_LABEL_LIMIT, Math.min(longest, startLimit * scale));',
+    replace: '  return Math.max(MIN_LABEL_LIMIT, Math.min(longest, Math.round(startLimit * scale)));',
+    killedBy: 'small-steps test (thirty 4 px steps up from 6 stay at 6, not 7.0956)'
   },
   {
     name: 'imageClipboard: the write waits for the PNG encode (copy-writes-inside-the-tap)',

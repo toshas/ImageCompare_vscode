@@ -39,6 +39,22 @@ function restingSpan(el: HTMLElement): { left: number; width: number } {
   return { left: r.left - m.e - ox * (1 - m.a), width: r.width / m.a };
 }
 
+/** Runs `relabel`, then scrolls the row so the pill nearest client `x` is back under it. */
+export function relabelUnder(rowEl: HTMLElement, x: number, relabel: () => void): void {
+  let anchor: HTMLElement | null = null, gap = Infinity;
+  for (const el of Array.from(rowEl.querySelectorAll<HTMLElement>('.modality-btn'))) {
+    const r = el.getBoundingClientRect();
+    const off = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+    if (off < gap) { anchor = el; gap = off; }
+  }
+  const r0 = anchor?.getBoundingClientRect();
+  relabel();
+  if (anchor && r0 && r0.width > 0) {
+    const r1 = anchor.getBoundingClientRect();
+    rowEl.scrollLeft += r1.left + ((x - r0.left) / r0.width) * r1.width - x;
+  }
+}
+
 /** Installs the row's pointer gestures; the row is rebuilt only by `onDrop`, never here. */
 export function installPillDrag(rowEl: HTMLElement, actions: PillDragActions): void {
   let press: Press | null = null;
@@ -152,21 +168,9 @@ export function installPillDrag(rowEl: HTMLElement, actions: PillDragActions): v
     const a = fingers.get(pz.a)!, b = fingers.get(pz.b)!;
     return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2 };
   };
-  // Relabels through onPinch, then scrolls so the pill nearest the midpoint is back under it.
   const pinchMove = (pz: Pinch) => {
     const { d, x } = spread(pz);
-    let anchor: HTMLElement | null = null, gap = Infinity;
-    for (const el of Array.from(rowEl.querySelectorAll<HTMLElement>('.modality-btn'))) {
-      const r = el.getBoundingClientRect();
-      const off = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
-      if (off < gap) { anchor = el; gap = off; }
-    }
-    const r0 = anchor?.getBoundingClientRect();
-    actions.onPinch!(d / pz.d0);
-    if (anchor && r0 && r0.width > 0) {
-      const r1 = anchor.getBoundingClientRect();
-      rowEl.scrollLeft += r1.left + ((x - r0.left) / r0.width) * r1.width - x;
-    }
+    relabelUnder(rowEl, x, () => actions.onPinch!(d / pz.d0));
   };
 
   rowEl.addEventListener('pointerdown', (e) => {

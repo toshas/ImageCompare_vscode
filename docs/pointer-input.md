@@ -7,15 +7,19 @@ standalone page and a published comparison behave the same.
 Code:
 - `webview/pillReorder.ts`: pure; the move permutation, the drop slot, the per-pill shift.
 - `webview/pillDrag.ts`: the pill row's pointer gestures.
-- `webview/touchInput.ts`: the image's and the strip's touch gestures.
+- `webview/touchInput.ts`: the image's and the strip's touch gestures, and the file-name hold.
+- `webview/pillLabel.ts`: pure; how much of a name a pill shows, and the new limit after a pinch or
+  a Ctrl+wheel step.
+- `webview/imageClipboard.ts`: the copy that starts inside the tap.
 - `webview/comparisonModel.ts`: pure; `modalityMoved`, the move's new order and its remap.
 - `webview/main.ts`: `moveModality`, `setupTouch`, `carouselOffsetPx`.
-- `webviewShell.ts`: the `touch-ui` styles, the ▦ button, the help rows.
+- `webviewShell.ts`: the `touch-ui` styles, the ▦ and copy buttons, the help rows.
 
 Pinned by:
-- `test/unit/pillReorder.test.ts` and `test/unit/comparisonModel.test.ts` (Vitest, mutation-gated);
-- `test/webview/pill-drag.spec.ts` and `test/webview/touch-layout.spec.ts` (Playwright on the real
-  bundle).
+- `test/unit/pillReorder.test.ts`, `test/unit/comparisonModel.test.ts`, `test/unit/pillLabel.test.ts`,
+  `test/unit/imageClipboard.test.ts` and `test/unit/pillDragPinch.test.ts` (Vitest, mutation-gated);
+- `test/webview/pill-drag.spec.ts`, `test/webview/touch-layout.spec.ts` and
+  `test/webview/pill-label-wheel.spec.ts` (Playwright on the real bundle).
 
 ## A reorder is one move
 
@@ -85,6 +89,22 @@ row's own click for the next tap. A pen tap is the row's to click: an engine tha
 events for a stylus sends no click (the row cancels `touchstart`). An engine that clicks anyway, as
 Chromium does, has that click swallowed, so the pill sees exactly one.
 
+## How much of a name a pill shows
+
+A name derived from a directory is cut to a limit, 20 characters at first, with an ellipsis. Two
+inputs change the limit, from 6 characters up to the longest derived name. The new limit stays for
+the visit; nothing saves it.
+- In the touch layout, two fingers pinch the pill row (see "The touch layout").
+- In every layout, Ctrl+wheel over the pill row: wheel up shows more, and wheel down shows less.
+  Each 100 px of wheel is a factor of 1.15. A trackpad pinch arrives as Ctrl+wheel, so it does the
+  same. The row takes every Ctrl+wheel, also when it does not overflow, so the page never zooms
+  there. A wheel without Ctrl still scrolls the row.
+
+The limit is kept unrounded and shown rounded, so small trackpad steps add up, also at a bound. The
+pill under the fingers or the pointer stays under it while the row can scroll: the row keeps it
+there by scrolling. At an end of the row, and in a row that does not overflow, the labels move
+under it. A session file's labels always show in full (`session-labels-shown-in-full`).
+
 ## The touch layout
 
 Chosen once at load, from `(pointer: coarse)`: the *primary* pointer. A touchscreen laptop driven by
@@ -114,11 +134,9 @@ device decides, not the host. A device in the touch layout adds `touch-ui` to `b
   the bar, until the finger lifts. The name is cut with an ellipsis when the bar is too narrow. A
   tap does nothing.
 - **The pill row**: two fingers pinch it. Spread them to show more of each derived name, and pinch
-  them to show less. A derived name first shows at most 20 characters. The limit scales with the
-  distance between the fingers, from 6 characters up to the full name. It stays for the visit. A
-  session file's labels always show in full (`session-labels-shown-in-full`). The pill
-  under the midpoint of the fingers stays under it. A pinch never lifts, moves or selects a pill
-  (`row-pinch-never-reorders`).
+  them to show less (see "How much of a name a pill shows"). The limit scales with the distance
+  between the fingers. The pill under the midpoint of the fingers stays under it while the row can
+  scroll. A pinch never lifts, moves or selects a pill (`row-pinch-never-reorders`).
 - **Gestures load nothing.** Each image and strip gesture calls the action its key calls
   (`stepModality`, `loadTuple`, the Space swap), so dwell, priorities and column reports apply
   exactly as they do to keys. The file-name hold and the row pinch change only what the bar shows.
@@ -169,5 +187,5 @@ device decides, not the host. A device in the touch layout adds `touch-ui` to `b
   shows. It never lifts, moves or selects a pill. A second finger before the lift cancels the hold
   and starts the pinch; a pill that is already lifted ignores a second finger.
 - **`session-labels-shown-in-full`** — a session file's labels are the user's words, so no limit cuts
-  them, the pinch's included. Only a name derived from a directory is cut.
+  them, neither the pinch's nor the Ctrl+wheel's. Only a name derived from a directory is cut.
 - **`touch-opens-no-menu`** — in the touch layout no long press opens a context menu, anywhere.

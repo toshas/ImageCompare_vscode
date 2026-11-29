@@ -813,6 +813,7 @@ export const WEBVIEW_BODY = `  <div id="loading">Loading images...</div>
         <tr><td>Shift+Scroll</td><td>On the film strip: scroll the film strip sideways</td></tr>
         <tr><td>Scroll (pills)</td><td>On the modality row: scroll it sideways when it overflows</td></tr>
         <tr><td>Alt+Scroll</td><td>Anywhere above: 5\u00d7 faster</td></tr>
+        <tr><td>Ctrl+Scroll (pills)</td><td>On the modality row: show more or less of each folder name</td></tr>
         <tr><td>Drag</td><td>Pan image</td></tr>
         <tr><td>Click</td><td>Film-strip tile: go to it; its corner circle: toggle winner</td></tr>
         <tr id="help-row-contextmenu"><td>Right-click</td><td>On the image or a pill: <span id="help-contextmenu-items"></span></td></tr>

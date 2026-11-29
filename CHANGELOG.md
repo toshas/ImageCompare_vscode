@@ -16,6 +16,7 @@ All notable changes to the ImageCompare extension will be documented in this fil
 - **Touch layout: hold the file name** to see it in full in a tooltip above the bar, until you let go.
 - **Touch layout: pinch the pills** to show more or less of each folder name. A session file's labels
   always show in full.
+- **Ctrl+wheel on the pills** (or a trackpad pinch) shows more or less of each folder name, in every layout.
 
 ## [0.7.0] - 2026-11-09
 

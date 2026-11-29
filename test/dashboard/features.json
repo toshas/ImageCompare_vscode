@@ -1208,6 +1208,40 @@
       "area": "Viewer / status bar",
       "features": [
         {
+          "id": "pill-names-ctrl-wheel",
+          "name": "Ctrl+wheel (or a trackpad pinch) on the pill row shows more or less of each derived name",
+          "tests": [
+            {
+              "suite": "webview",
+              "match": "Ctrl+wheel up shows more of each derived name and keeps the pill under the pointer"
+            },
+            {
+              "suite": "webview",
+              "match": "Ctrl+wheel is default-prevented on a row that does not overflow"
+            },
+            {
+              "suite": "webview",
+              "match": "a plain wheel still scrolls an overflowing row and changes no label"
+            },
+            {
+              "suite": "webview",
+              "match": "Ctrl+wheel up shows more of each derived name there too"
+            },
+            {
+              "suite": "unit",
+              "match": "a Ctrl+wheel step multiplies the limit by 1.15 per 100 px"
+            },
+            {
+              "suite": "unit",
+              "match": "a Ctrl+wheel step stops at 6 below and at the longest name above"
+            },
+            {
+              "suite": "unit",
+              "match": "small Ctrl+wheel steps add up off a bound"
+            }
+          ]
+        },
+        {
           "id": "view-init",
           "name": "Viewer activates on init",
           "tests": [
