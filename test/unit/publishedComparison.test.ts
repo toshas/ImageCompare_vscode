@@ -19,7 +19,7 @@ interface PublishedFs {
 const backendsModule = '../../standalone/fsBackends';
 const shimModule = '../../standalone/shims/vscode';
 const { createPublishedBackend, parsePublishedManifest } = await import(backendsModule) as {
-  parsePublishedManifest(text: string): { files: string[]; host: string; thumbs: string[] };
+  parsePublishedManifest(text: string): { files: string[]; host: string; thumbs: string[]; imagePacks: Array<{ file: string; paths: string[] }> };
   createPublishedBackend(files: readonly string[], fetchFile: (path: string) => Promise<ArrayBuffer>): { fs: PublishedFs; rootPath: string; isReadOnly(path: string): boolean };
 };
 const { FileType } = await import(shimModule) as { FileType: { File: number; Directory: number } };
@@ -59,6 +59,35 @@ describe('parsePublishedManifest', () => {
       expect(() => parsePublishedManifest(JSON.stringify({ files: ['gt/a.png'], thumbs: ['t.json', bad] })))
         .toThrow(/^imagecompare\.json: not a relative path/);
     }
+  });
+
+  // docs/standalone.md: packed-images-read-as-files — a pack changes where a listed file's bytes
+  // come from, never which files there are, so it may name only listed files, each in one pack.
+  it('reads the image packs, absent meaning none', () => {
+    const files = ['gt/a.png', 'pred/a.png', 'gt/b.png'];
+    expect(parsePublishedManifest(JSON.stringify({ files })).imagePacks).toEqual([]);
+    const imagePacks = [{ file: 'imagecompare.images.0.json', paths: ['gt/a.png', 'pred/a.png'] }, { file: 'more/p 1.json', paths: ['gt/b.png'] }];
+    expect(parsePublishedManifest(JSON.stringify({ files, imagePacks })).imagePacks).toEqual(imagePacks);
+  });
+
+  it('reports image packs that are not a list of packs, each a file and the listed paths it holds', () => {
+    const files = ['gt/a.png', 'pred/a.png'];
+    for (const imagePacks of [[], 'imagecompare.images.0.json', {}, [null], [{ file: 'p.json' }], [{ file: 'p.json', paths: [] }], [{ file: 'p.json', paths: 'gt/a.png' }]]) {
+      expect(() => parsePublishedManifest(JSON.stringify({ files, imagePacks }))).toThrow(/^imagecompare\.json: "imagePacks" must list packs/);
+    }
+    for (const bad of ['../p.json', '/p.json', 'https://example.com/p.json', 'a\\p.json', 7, undefined]) {
+      expect(() => parsePublishedManifest(JSON.stringify({ files, imagePacks: [{ file: bad, paths: ['gt/a.png'] }] })))
+        .toThrow(/^imagecompare\.json: not a relative path/);
+    }
+  });
+
+  it('reports a pack naming a path the listing lacks, or one another pack already holds', () => {
+    const files = ['gt/a.png', 'pred/a.png'];
+    const packs = (...paths: unknown[][]) => JSON.stringify({ files, imagePacks: paths.map((p, i) => ({ file: `p${i}.json`, paths: p })) });
+    expect(() => parsePublishedManifest(packs(['gt/a.png', 'gt/extra.png']))).toThrow('imagecompare.json: "imagePacks" names "gt/extra.png", which "files" does not list or another pack holds');
+    expect(() => parsePublishedManifest(packs(['gt/a.png'], ['pred/a.png', 'gt/a.png']))).toThrow(/names "gt\/a\.png"/);
+    expect(() => parsePublishedManifest(packs(['gt/a.png', 'gt/a.png']))).toThrow(/names "gt\/a\.png"/);
+    expect(() => parsePublishedManifest(packs(['gt/a.png', 7]))).toThrow(/names 7/);
   });
 
   it('rejects a manifest with no files', () => {

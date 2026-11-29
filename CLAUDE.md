@@ -114,8 +114,9 @@ This is a VSCode extension for comparing multiple images with multiple modalitie
 - **`standalone/publishedPath.ts`** - The one rule for a published listing path, read by the page's manifest parser and by the sharing script's staging check → `docs/standalone.md`
 - **`standalone/hostRegimes.ts`** - The hosting-regime table a published comparison's `host` names — the capability flags the page states and the publish limits the sharing script enforces → `docs/standalone.md`
 - **`standalone/viewerLayer.ts`** - The per-viewer writable layer over a published comparison (listed files read-only, the viewer's votes and crops in IndexedDB, namespaced by the comparison's URL directory; the store is injected) → `docs/standalone.md`
-- **`standalone/packedThumbs.ts`** - The packed-thumbnails format (parse, never-failing load, split within a byte limit) and the strip's thumbnail size, shared by the page and the sharing script → `docs/standalone.md`
-- **`standalone/sharePlan.ts`** (+ `standalone/shareNodeIo.ts`, `scripts/share-comparison.mjs`) - The sharing script: layout per input shape, the regime's limit checks, thumbs packing and publish batches over injected IO (`sharePlan`), the node fs + sharp IO (`shareNodeIo`), argument parsing and printing (the script) → `docs/standalone.md`
+- **`standalone/packedThumbs.ts`** - The pack-file text and parse both pack kinds share, the packed-thumbnails format (parse, never-failing load, split within a byte limit) and the strip's thumbnail size, shared by the page and the sharing script → `docs/standalone.md`
+- **`standalone/packedImages.ts`** - The image-packs format (the plan from file sizes, the pack text, parse, the page's once-per-pack reader) and the pack size limit, shared by the page and the sharing script → `docs/standalone.md`
+- **`standalone/sharePlan.ts`** (+ `standalone/shareNodeIo.ts`, `scripts/share-comparison.mjs`) - The sharing script: layout per input shape, the regime's limit checks, thumbs and image packing and publish batches over injected IO (`sharePlan`), the node fs + sharp IO (`shareNodeIo`), argument parsing and printing (the script) → `docs/standalone.md`
 
 ## Design docs (`docs/`)
 

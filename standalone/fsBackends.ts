@@ -2,6 +2,7 @@
 import { FileType, StandaloneFs } from './shims/vscode';
 import { DEFAULT_HOST_REGIME, HostRegimeName, isHostRegimeName } from './hostRegimes';
 import { isPublishedPath } from './publishedPath';
+import type { ImagePackListing } from './packedImages';
 
 export interface OpenedRoot {
   fs: StandaloneFs;
@@ -132,6 +133,8 @@ export interface PublishedManifest {
   host: HostRegimeName;
   /** Relative paths of packed-thumbnail files; empty when none are listed. */
   thumbs: string[];
+  /** The image packs and the listed paths each holds; empty when none are listed (docs/standalone.md: packed-images-read-as-files). */
+  imagePacks: ImagePackListing[];
 }
 
 /** Throws unless every entry is a relative path inside the page's directory. */
@@ -139,6 +142,23 @@ function assertRelativePaths(paths: unknown[]): asserts paths is string[] {
   for (const file of paths) {
     if (!isPublishedPath(file)) {
       throw new Error(`imagecompare.json: not a relative path inside the page's directory: ${JSON.stringify(file)}`);
+    }
+  }
+}
+
+/** Throws unless `packs` is a non-empty list of packs, each a relative path holding listed files that no other pack holds (docs/standalone.md: packed-images-read-as-files). */
+function assertImagePacks(packs: unknown, files: readonly string[]): asserts packs is ImagePackListing[] {
+  const malformed = (): never => { throw new Error('imagecompare.json: "imagePacks" must list packs, each a "file" and the listed "paths" it holds'); };
+  if (!Array.isArray(packs) || packs.length === 0) malformed();
+  const listed = new Set(files);
+  const held = new Set<string>();
+  for (const pack of packs as unknown[]) {
+    const { file, paths } = (pack ?? {}) as { file?: unknown; paths?: unknown };
+    if (!Array.isArray(paths) || paths.length === 0) malformed();
+    assertRelativePaths([file]);
+    for (const p of paths as unknown[]) {
+      if (typeof p !== 'string' || !listed.has(p) || held.has(p)) throw new Error(`imagecompare.json: "imagePacks" names ${JSON.stringify(p)}, which "files" does not list or another pack holds`);
+      held.add(p);
     }
   }
 }
@@ -151,14 +171,15 @@ export function parsePublishedManifest(text: string): PublishedManifest {
   } catch {
     throw new Error('imagecompare.json: not valid JSON');
   }
-  const { files, host, thumbs } = (manifest ?? {}) as { files?: unknown; host?: unknown; thumbs?: unknown };
+  const { files, host, thumbs, imagePacks } = (manifest ?? {}) as { files?: unknown; host?: unknown; thumbs?: unknown; imagePacks?: unknown };
   if (!Array.isArray(files) || files.length === 0) throw new Error('imagecompare.json: must list "files"');
   assertRelativePaths(files);
   // An unknown regime is reported, never defaulted: a guess could offer an export its host blocks (docs/standalone.md: host-regime-is-one-table).
   if (host !== undefined && !isHostRegimeName(host)) throw new Error(`imagecompare.json: unknown "host": ${JSON.stringify(host)}`);
   if (thumbs !== undefined && (!Array.isArray(thumbs) || thumbs.length === 0)) throw new Error('imagecompare.json: "thumbs" must list files');
   if (thumbs !== undefined) assertRelativePaths(thumbs);
-  return { files, host: host ?? DEFAULT_HOST_REGIME, thumbs: thumbs ?? [] };
+  if (imagePacks !== undefined) assertImagePacks(imagePacks, files);
+  return { files, host: host ?? DEFAULT_HOST_REGIME, thumbs: thumbs ?? [], imagePacks: imagePacks ?? [] };
 }
 
 /** Read-only backend over a published comparison: the listed paths stand in for a dropped folder, each fetched when read (docs/standalone.md: published-comparison-opens-itself). */

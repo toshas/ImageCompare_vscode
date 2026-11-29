@@ -3402,6 +3402,222 @@ const mutations = [
     killedBy: "oversized test (reported, never dropped)"
   },
   {
+    name: "pack parse: a file of another format read as this one",
+    file: "standalone/packedThumbs.ts",
+    suite: "test/unit/packedThumbs.test.ts",
+    find: "  if (parsed?.format !== format) throw new Error(`not an ${format} file`);\n",
+    replace: "",
+    killedBy: "unknown-format test (a thumbs file read as an image pack, or a later format as this one)"
+  },
+  {
+    name: "pack parse: entries that are no object read as a pack",
+    file: "standalone/packedThumbs.ts",
+    suite: "test/unit/packedThumbs.test.ts",
+    find: "  if (typeof entries !== 'object' || entries === null || Array.isArray(entries)) throw new Error('no entries');\n",
+    replace: "",
+    killedBy: "unknown-format test (entries: [] is refused)"
+  },
+  {
+    name: "pack parse: a thumbs entry with empty data kept, so its thumbnail is no image",
+    file: "standalone/packedThumbs.ts",
+    suite: "test/unit/packedThumbs.test.ts",
+    find: "keepsEmpty = false): Map",
+    replace: "keepsEmpty = true): Map",
+    killedBy: "skips-no-data test (docs/standalone.md: packed-thumbs-never-required)"
+  },
+  {
+    name: "image packs: only the thumbs mimes read back, so a GIF or WebP image never loads",
+    file: "standalone/packedImages.ts",
+    suite: "test/unit/packedImages.test.ts",
+    find: "(mime): mime is string => typeof mime === 'string'",
+    replace: "(mime): mime is string => mime === 'image/png' || mime === 'image/jpeg'",
+    killedBy: "any-mime test (docs/standalone.md: packed-images-read-as-files)"
+  },
+  {
+    name: "image packs: a pack fetched again for every read",
+    file: "standalone/packedImages.ts",
+    suite: "test/unit/packedImages.test.ts",
+    find: "    if (known) return known;\n",
+    replace: "",
+    killedBy: "once-per-pack test (docs/standalone.md: packed-images-read-as-files)"
+  },
+  {
+    name: "image packs: a failed pack fetch is kept, so its images never load",
+    file: "standalone/packedImages.ts",
+    suite: "test/unit/packedImages.test.ts",
+    find: "    loading.catch(() => loads.delete(file));",
+    replace: "    loading.catch(() => undefined);",
+    killedBy: "retry test (the next read fetches the pack again)"
+  },
+  {
+    name: "image packs: a path no pack holds is never fetched by itself",
+    file: "standalone/packedImages.ts",
+    suite: "test/unit/packedImages.test.ts",
+    find: "      if (file === undefined) return fetchFile(path);",
+    replace: "      if (file === undefined) throw new Error(`${path}: in no pack`);",
+    killedBy: "unpacked-path test (a manifest without imagePacks would open nothing)"
+  },
+  {
+    name: "image packs: an entry read as its base64 text, not its bytes",
+    file: "standalone/packedImages.ts",
+    suite: "test/unit/packedImages.test.ts",
+    find: "        const bytes = entry.data === '' ? new Uint8Array(0) : decodePackedThumb(entry);",
+    replace: "        const bytes = new TextEncoder().encode(entry.data);",
+    killedBy: "byte-for-byte read tests"
+  },
+  {
+    name: "image packs: an entry with empty data skipped, so a 0-byte image is not in its pack",
+    file: "standalone/packedImages.ts",
+    suite: "test/unit/packedImages.test.ts",
+    find: "(mime): mime is string => typeof mime === 'string', true)",
+    replace: "(mime): mime is string => typeof mime === 'string')",
+    killedBy: "0-byte test (docs/standalone.md: packed-images-read-as-files)"
+  },
+  {
+    name: "image packs: a 0-byte entry decoded as no bytes, so its read fails",
+    file: "standalone/packedImages.ts",
+    suite: "test/unit/packedImages.test.ts",
+    find: "entry.data === '' ? new Uint8Array(0) : decodePackedThumb(entry)",
+    replace: "decodePackedThumb(entry)",
+    killedBy: "0-byte test (docs/standalone.md: packed-images-read-as-files)"
+  },
+  {
+    name: "image packs: a row split though it fits a pack whole",
+    file: "standalone/packedImages.ts",
+    suite: "test/unit/packedImages.test.ts",
+    find: "    if (!fits(rowBytes) && EMPTY_PACK_BYTES + rowBytes <= maxBytes) flush();\n",
+    replace: "",
+    killedBy: "whole-row test (a viewer opening a row would fetch two packs)"
+  },
+  {
+    name: "image packs: a pack grows past its limit",
+    file: "standalone/packedImages.ts",
+    suite: "test/unit/packedImages.test.ts",
+    find: "      if (!fits(sizes[i])) flush();",
+    replace: "      /* mutated: never split */",
+    killedBy: "within-limit tests"
+  },
+  {
+    name: "image packs: an image too big for any pack is packed anyway, over the limit",
+    file: "standalone/packedImages.ts",
+    suite: "test/unit/packedImages.test.ts",
+    find: "      if (EMPTY_PACK_BYTES + sizes[i] > maxBytes) return;\n",
+    replace: "",
+    killedBy: "too-big test (in no pack, so staged as its own file)"
+  },
+  {
+    name: "image packs: the planned size leaves out base64 padding",
+    file: "standalone/packedImages.ts",
+    suite: "test/unit/packedImages.test.ts",
+    find: "4 * Math.ceil(bytes / 3)",
+    replace: "Math.ceil(bytes * 4 / 3)",
+    killedBy: "exact-size test (docs/standalone.md: packs-counted-not-images)"
+  },
+  {
+    name: "image packs: a pack fills the host's whole text-file limit, no margin",
+    file: "standalone/packedImages.ts",
+    suite: "test/unit/packedImages.test.ts",
+    find: "Math.floor(maxBytesPerTextFile * IMAGE_PACK_LIMIT_SHARE)",
+    replace: "maxBytesPerTextFile",
+    killedBy: "size-limit test"
+  },
+  {
+    name: "published comparison: an image pack may name a file the listing lacks",
+    file: "standalone/fsBackends.ts",
+    suite: "test/unit/publishedComparison.test.ts",
+    find: "typeof p !== 'string' || !listed.has(p) || held.has(p)",
+    replace: "typeof p !== 'string' || held.has(p)",
+    killedBy: "unlisted-path test (a pack would add a file the listing does not have)"
+  },
+  {
+    name: "published comparison: one file in two image packs is accepted",
+    file: "standalone/fsBackends.ts",
+    suite: "test/unit/publishedComparison.test.ts",
+    find: "|| !listed.has(p) || held.has(p))",
+    replace: "|| !listed.has(p))",
+    killedBy: "two-packs test"
+  },
+  {
+    name: "published comparison: an image pack file may leave the page directory",
+    file: "standalone/fsBackends.ts",
+    suite: "test/unit/publishedComparison.test.ts",
+    find: "    assertRelativePaths([file]);\n",
+    replace: "",
+    killedBy: "pack-file-path test (../p.json, /p.json, a URL are refused)"
+  },
+  {
+    name: "published comparison: image packs dropped from the manifest",
+    file: "standalone/fsBackends.ts",
+    suite: "test/unit/publishedComparison.test.ts",
+    find: "imagePacks: imagePacks ?? []",
+    replace: "imagePacks: []",
+    killedBy: "reads-the-image-packs test"
+  },
+  {
+    name: "sharing script: packed images counted as files of their own",
+    file: "standalone/sharePlan.ts",
+    suite: "test/unit/shareComparison.test.ts",
+    find: "  const ownFiles = imageFiles.filter(f => !inPack.has(f.path));",
+    replace: "  const ownFiles = imageFiles;",
+    killedBy: "509-image test (packed, it is four files) (docs/standalone.md: packs-counted-not-images)"
+  },
+  {
+    name: "sharing script: packed images skip the type checks",
+    file: "standalone/sharePlan.ts",
+    suite: "test/unit/shareComparison.test.ts",
+    find: "  const images = [...own, ...packed];",
+    replace: "  const images = own;",
+    killedBy: "packed-tif tests (packing never admits an image the host refuses)"
+  },
+  {
+    name: "sharing script: image packs must fit the first publish call",
+    file: "standalone/sharePlan.ts",
+    suite: "test/unit/shareComparison.test.ts",
+    find: "  const lead = texts.filter(f => f.kind !== 'imagePack');",
+    replace: "  const lead = texts;",
+    killedBy: "later-publish-calls test"
+  },
+  {
+    name: "sharing script: a file-count refusal suggests --pack-images to a run that packed",
+    file: "standalone/sharePlan.ts",
+    suite: "test/unit/shareComparison.test.ts",
+    find: "    const hint = packing ? '' : ",
+    replace: "    const hint = packs.length > 0 ? '' : ",
+    killedBy: "pack-images-hint test (an agent would re-run with the flag it already gave)"
+  },
+  {
+    name: "sharing script: images packed in path order, not by row",
+    file: "standalone/sharePlan.ts",
+    suite: "test/unit/shareComparison.test.ts",
+    find: "  if (!images.some(img => img.path.includes('/'))) return [[...images]];",
+    replace: "  return images.map(img => [img]);",
+    killedBy: "whole-rows staging tests"
+  },
+  {
+    name: "sharing script: rows packed in string order, not the page's natural order",
+    file: "standalone/sharePlan.ts",
+    suite: "test/unit/shareComparison.test.ts",
+    find: "[...rows.keys()].sort(naturalCompare)",
+    replace: "[...rows.keys()].sort()",
+    killedBy: "r1/r2/r10 staging test"
+  },
+  {
+    name: "sharing script: a pack staged at another size than the one checked",
+    file: "standalone/sharePlan.ts",
+    suite: "test/unit/shareComparison.test.ts",
+    find: "      if (utf8Length(text) !== plannedPacks[i].bytes) throw",
+    replace: "      if (false) throw",
+    killedBy: "changed-size test"
+  },
+  {
+    name: "sharing script: packed images re-encoded instead of read",
+    file: "standalone/shareNodeIo.ts",
+    suite: "test/unit/shareComparison.test.ts",
+    find: "  readBytes: p => readFile(p),",
+    replace: "  readBytes: async p => new Uint8Array(await sharp(await readFile(p)).toBuffer()),",
+    killedBy: "packed byte-for-byte staging test (docs/standalone.md: pack-refuses-never-alters)"
+  },
+  {
     name: "sharing script: sharp handed the source path, which libvips can keep locked on Windows",
     file: "standalone/shareNodeIo.ts",
     suite: "test/unit/shareComparison.test.ts",
@@ -3629,8 +3845,8 @@ const mutations = [
     name: "sharing script: page, manifest and thumbs over one publish call by bytes pass",
     file: "standalone/sharePlan.ts",
     suite: "test/unit/shareComparison.test.ts",
-    find: "  if (texts.length > limits.maxFilesPerPublish || textBytes > limits.maxBytesPerPublish) {",
-    replace: "  if (texts.length > limits.maxFilesPerPublish) {",
+    find: "  if (lead.length > limits.maxFilesPerPublish || textBytes > limits.maxBytesPerPublish) {",
+    replace: "  if (lead.length > limits.maxFilesPerPublish) {",
     killedBy: "one-publish-call test (75 MB of page, manifest and thumbs)"
   },
   {

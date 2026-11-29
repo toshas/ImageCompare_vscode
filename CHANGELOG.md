@@ -4,6 +4,13 @@ All notable changes to the ImageCompare extension will be documented in this fil
 
 ## [Unreleased]
 
+### Added
+- **A published comparison can pack its images.** `share-comparison.mjs --pack-images` stages the
+  images, byte for byte, in a few `imagecompare.images.N.json` files, not one file each. It lets you
+  share a comparison with more images than the host's file limit (511 files for a Claude artifact).
+  A row that fits in one pack is never split, and the page fetches a pack once, at the first image
+  it reads from it. Off by default: without the flag nothing changes.
+
 ## [0.7.0] - 2026-11-09
 
 ### Added

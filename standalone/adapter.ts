@@ -4,6 +4,7 @@ import { createDroppedEntryBackend, createFsaBackend, createFileListBackend, cre
 import { HOST_REGIMES, RegimeCapabilities } from './hostRegimes';
 import { createViewerLayer, indexedDbLayerStore, viewerLayerNamespace } from './viewerLayer';
 import { decodePackedThumb, loadPackedThumbs, PackedThumb, THUMBNAIL_JPEG_QUALITY, THUMBNAIL_SIZE, thumbnailMimeFor } from './packedThumbs';
+import { createImagePackReader } from './packedImages';
 import { scanForImages, mapWinnersToIndices, RESULTS_FILENAME } from '../src/fileService';
 import { parseResults, persistResults, serializeResults, winnersToNames } from '../src/resultsFile';
 import { passthroughMime } from '../src/imageMime';
@@ -48,6 +49,8 @@ interface PublishedContext {
   capabilities: RegimeCapabilities;
   /** Never rejects: a missing or malformed thumbs file is an empty map (docs/standalone.md: packed-thumbs-never-required). */
   thumbs: Promise<Map<string, PackedThumb>>;
+  /** True for a listed path an image pack holds, which has no URL of its own (docs/standalone.md: packed-images-read-as-files). */
+  packed(path: string): boolean;
 }
 
 /** A folder the user opened hands over a downloaded deck, and its votes already land in its own results.txt, so it offers no copy. */
@@ -586,8 +589,9 @@ async function handleMenuAction(s: StandaloneState, action: MenuActionId, ctx: M
   const tuple = ctx.section === 'image' ? s.scan.tuples[ctx.tupleIndex] : undefined;
   const img = tuple ? findImageForModality(tuple, modality) : undefined;
   const target = img ? img.uri.path : modalityPath(s, modality);
-  // A published file or column is addressed by its URL; the viewer's own crops have none, so they keep the comparison's path.
-  const text = s.published && (!img || s.isReadOnly(target)) ? publishedUrl(target.substring(s.basePath.length + 1)) : target;
+  const listedPath = target.substring(s.basePath.length + 1);
+  // A published file or column is addressed by its URL; the viewer's own crops and a packed image have none, so they keep the comparison's path (docs/standalone.md: packed-images-read-as-files).
+  const text = s.published && (!img || (s.isReadOnly(target) && !s.published.packed(listedPath))) ? publishedUrl(listedPath) : target;
   try {
     await copyText(text);
     postNotice({ kind: 'pathCopied' });
@@ -1189,7 +1193,9 @@ async function openPublishedComparison(): Promise<void> {
     if (state) return;
     // Started now and in parallel; a thumbnail awaits it but never fails because of it (docs/standalone.md: packed-thumbs-never-required).
     const thumbs = loadPackedThumbs(manifest.thumbs, async path => (await fetchPublishedResponse(path)).text());
-    const listed = createPublishedBackend(manifest.files, fetchPublishedFile);
+    // A packed file is read from its pack, every other by its own URL (docs/standalone.md: packed-images-read-as-files).
+    const packs = createImagePackReader(manifest.imagePacks, async path => (await fetchPublishedResponse(path)).text(), fetchPublishedFile);
+    const listed = createPublishedBackend(manifest.files, packs.read);
     // Namespaced by the manifest's URL directory, so sibling comparisons on one origin never share a layer (docs/standalone.md: viewer-layer-per-comparison).
     const namespace = viewerLayerNamespace(new URL('imagecompare.json', location.href).href);
     viewKey = `imagecompare-view\u0000${namespace}`;
@@ -1197,7 +1203,7 @@ async function openPublishedComparison(): Promise<void> {
     // Loaded before the scan, so the viewer's votes are on init and their crops are rows (docs/standalone.md: published-originals-never-written).
     const root = await createViewerLayer(listed, listedPaths, indexedDbLayerStore(), namespace);
     if (state) return;
-    await openRoot(root, { capabilities: HOST_REGIMES[manifest.host].capabilities, thumbs });
+    await openRoot(root, { capabilities: HOST_REGIMES[manifest.host].capabilities, thumbs, packed: packs.holds });
   } catch (err) {
     showLandingError(err);
   }

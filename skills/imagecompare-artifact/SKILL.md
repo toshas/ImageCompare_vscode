@@ -46,7 +46,7 @@ In a checkout of [toshas/ImageCompare_vscode](https://github.com/toshas/ImageCom
 `npm ci`:
 
 ```bash
-node scripts/share-comparison.mjs <folder | session.imagecompare> --out <empty dir> [--host claude-artifact|static] [--title "<name>"]
+node scripts/share-comparison.mjs <folder | session.imagecompare> --out <empty dir> [--host claude-artifact|static] [--title "<name>"] [--pack-images]
 ```
 
 The script first builds the page from the checkout (about ten seconds), so the page always matches
@@ -55,7 +55,9 @@ default) or `static` (GitHub Pages, a bucket, an intranet share, `python3 -m htt
 script stages into `--out`:
 - `image_compare.html`, titled after the comparison
 - `imagecompare.json`
-- every image, byte for byte, at its layout path
+- every image, byte for byte: at its layout path, or with `--pack-images` in a few
+  `imagecompare.images.*.json` image packs. Use packing when a comparison has more images than the
+  host's file limit.
 - `imagecompare.thumbs.*.json`: prebuilt strip thumbnails, so viewers do not download every full
   image to see the strip
 - `publish-plan.json`
@@ -63,6 +65,10 @@ script stages into `--out`:
 **If the script refuses, stop.** It checks the whole comparison against what the host accepts: image
 types, the per-image, per-file and total size limits, and the file counts. On any violation it
 prints every one, stages nothing and exits non-zero. Relay that report to the user as printed.
+
+There is one exception. If every violation is a file count and the report names `--pack-images`,
+run the script again with `--pack-images` without asking, and tell the user that the images are
+packed. Packing changes no image byte, so it is not a workaround. If that run refuses too, stop.
 
 Never work around it. Do not convert, re-encode, resize, drop or rename images to make a comparison
 fit. Do not switch `--host` on your own. What to share instead is the user's decision.

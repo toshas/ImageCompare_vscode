@@ -241,8 +241,8 @@ agent-facing recipe.
 
 - **`files`** is only a directory listing, paths relative to the page, standing in for the folder a
   user would otherwise drop. `createPublishedBackend` serves it, and each listed image is fetched by
-  relative URL on first read. Columns, matching, naming and order are the shared scanner's, exactly
-  as for that dropped folder.
+  relative URL on first read, or read from its image pack. Columns, matching, naming and order are
+  the shared scanner's, exactly as for that dropped folder.
 - **`host`** names the **hosting regime**: what the place the page is published to lets it do.
   Absent means `static`. One table, `standalone/hostRegimes.ts`, maps each regime to the capability
   flags the page states on `init` and the limits the sharing script enforces
@@ -256,11 +256,14 @@ agent-facing recipe.
   thumbnail waits for its thumbs file outside the work pool, so a pack still downloading holds no
   slot an image load needs. The format and the strip's thumbnail size are
   `standalone/packedThumbs.ts`'s, which the page and the sharing script both import.
+- **`imagePacks`** (optional) lists image packs, JSON files that hold listed images:
+  `[{"file": "imagecompare.images.0.json", "paths": ["gt/scene_01.png", "pred/scene_01.png"]}]`.
+  A listed path in a pack is read from that pack instead of its own URL (see "Packed images").
 
 | Regime | PPTX export | Votes leave the page by | Publish limits the sharing script checks |
 |---|---|---|---|
 | `static` (default) | yes | the **results.txt** copy button | none |
-| `claude-artifact` | no | the **results.txt** copy button | image types `.png .jpg .jpeg .gif .webp` only; at most 511 files and 256 MB per artifact version (page, manifest and thumbs counted); at most 15 MB per image and 16 MB per text file; at most 255 files and 64 MB per publish call |
+| `claude-artifact` | no | the **results.txt** copy button | image types `.png .jpg .jpeg .gif .webp` only; at most 511 files and 256 MB per artifact version (page, manifest, thumbs and image packs counted); at most 15 MB per image and 16 MB per text file; at most 255 files and 64 MB per publish call |
 
 Why `claude-artifact` has no PPTX: a probe artifact (2026-10-28) measured that the artifact frame
 blocks every download a page starts itself, pptxgenjs's `writeFile` included. The export would
@@ -340,7 +343,7 @@ reload returns to the picker anyway.
 
 ### The sharing script
 
-`node scripts/share-comparison.mjs <folder | session.imagecompare> --out <dir> [--host claude-artifact|static] [--title <name>]`
+`node scripts/share-comparison.mjs <folder | session.imagecompare> --out <dir> [--host claude-artifact|static] [--title <name>] [--pack-images]`
 (default host `claude-artifact`) stages a folder ready to publish. Its decisions are
 `standalone/sharePlan.ts`'s, over the node IO in `standalone/shareNodeIo.ts`, where sharp makes the
 thumbnails and touches nothing else. The script only parses arguments, builds the page and prints.
@@ -351,7 +354,8 @@ unit test bundles them the same way. It stages:
   is built from the checkout on every run (`npm run compile`, then `npm run build:standalone`). An
   earlier build is never reused: it may predate the manifest it is staged beside;
 - `imagecompare.json`;
-- the images, byte for byte, at their layout paths;
+- the images, byte for byte, at their layout paths, or in image packs with `--pack-images` (see
+  "Packed images");
 - the thumbs files, split to fit the regime's text-file limit;
 - `publish-plan.json`: batches within the per-publish caps, with the page, manifest and thumbs in the
   first. Every publish call sends the page as the artifact page, so each later batch starts with it
@@ -398,6 +402,47 @@ before building a single thumbnail. The thumbs files are then counted and weighe
 On any violation it refuses and stages nothing (`pack-refuses-never-alters`). Sharing a smaller
 selection instead is the sharer's decision. Publishing through Claude's Artifact tool is then the
 recipe in the skill.
+
+### Packed images
+
+A host can limit the number of files before it limits the bytes. A Claude artifact version holds at
+most 511 files. A comparison of 78 rows and 14 columns is about 1 100 JPEGs and 110 MB. It fits the
+byte limit but not the file limit. `--pack-images` (`packImages: true` on `shareComparison`) stages
+the images in a few JSON text files, the image packs, instead of one file each. Packing is off by
+default. Without it, the staged files, the manifest and the page's behaviour do not change.
+
+A pack is `imagecompare.images.<n>.json`:
+`{"format": "imagecompare-images-1", "entries": {"<listed path>": {"mime": "image/jpeg", "data": "<base64>"}}}`.
+An entry is the base64 of the image file's bytes. The script does not decode the image
+(`pack-refuses-never-alters`). Base64 makes a pack about a third larger than its images, so packing
+trades files for bytes: 256 MB of packs holds about 190 MB of images.
+
+The script groups the images by row and fills each pack with consecutive rows, in the page's row
+order. A viewer who opens a row fetches one pack. A row is the files that have the same stem in all
+columns, and a flat file list is one row. A row that fits in one pack is never split. A larger row
+continues in the next pack.
+
+The page's matcher can also pair names that are different (`scene_01_gt` with `scene_01_pred`).
+These names sort next to each other, so their row usually stays in one pack. But a pack can end in
+the row, and then the page reads two packs for it.
+
+A pack is at most 8 MB, and at most 90% of the host's text-file limit. The page downloads all of a
+pack before it can show the first image in it. A smaller pack shows the first row sooner, and a
+larger pack makes fewer files. An image that is too large for a pack is staged as its own file, as
+without packing. The script plans the packs from the file sizes only, so it checks all limits before
+it reads an image (`packs-counted-not-images`).
+
+In the manifest, `imagePacks` gives the listed paths that each pack holds. `files` still lists every
+image, so the scan, the rows, the names and the thumbnails do not change.
+
+The page fetches a pack one time, at the first read of an image in it, and keeps the entries as
+Blobs for the visit. If a pack fetch fails, the page forgets it, and the next read tries again.
+Until then, each image in the pack fails in its own slot, as an unreadable file does. An image read
+waits for its pack in its work-pool slot, as an unpacked read waits for its own fetch: the pack is
+the read.
+
+A packed image has no URL, so Copy Path copies its path in the comparison, as for a viewer's crop
+(`packed-images-read-as-files`).
 
 ## Invariants
 
@@ -479,20 +524,24 @@ recipe in the skill.
 - **`standalone-single-file`** — the built page is one `.html` with everything inlined. Its only
   network dependency is the pptxgenjs CDN script, loaded lazily on first export. A build that emits
   sidecar files or adds network dependencies breaks the artifact's only deployment story (download
-  one file, open it). A published comparison's `imagecompare.json`, images and thumbs files are data
-  the page reads from its own directory (`published-comparison-opens-itself`), never code it needs.
+  one file, open it). A published comparison's `imagecompare.json`, images, thumbs files and image
+  packs are data the page reads from its own directory (`published-comparison-opens-itself`), never
+  code it needs.
 - **`published-comparison-opens-itself`** — on load the page makes exactly one request for
   `imagecompare.json` in its own directory. Absent or unreachable, the landing is left exactly as it
   was. That covers any non-OK response, an HTML page in its place (as from a host that rewrites every
   path to one page), and a throwing fetch (as on `file://`). Present, it opens a comparison of
-  exactly the listed files, each fetched by its relative URL, unless the user has already opened a
-  folder, which wins. `files` is a listing, not a configuration: the dropped-folder path's
-  shared scanner decides what the files mean (columns, tuples, names, order), so a published
-  comparison can never be laid out differently from the same folder opened locally. `host`
-  and `thumbs` change what the page offers and how fast the strip fills, never what the files mean.
-  The manifest is reported on the landing rather than opened when:
+  exactly the listed files, each fetched by its relative URL or read from its image pack, unless the
+  user has already opened a folder, which wins. `files` is a listing, not a configuration: the
+  dropped-folder path's shared scanner decides what the files mean (columns, tuples, names, order),
+  so a published comparison can never be laid out differently from the same folder opened locally.
+  `host`, `thumbs` and `imagePacks` change what the page offers, how fast the strip fills and where
+  a file's bytes come from, never what the files mean. The manifest is reported on the landing
+  rather than opened when:
   - `files` is not a non-empty list of relative paths inside the page's directory;
   - `thumbs` is present and is not such a list;
+  - `imagePacks` is present and is not a non-empty list of packs, each a relative path that holds
+    listed files no other pack holds;
   - `host` names no known regime.
 - **`host-regime-is-one-table`** — everything a hosting regime implies is one row of the table in
   `standalone/hostRegimes.ts`, keyed by the manifest's `host`. That row holds the capability flags a
@@ -524,6 +573,22 @@ recipe in the skill.
   missing entry, falls back to decoding the full image, never to a failed slot or a stalled sweep.
   Waiting for a thumbs file holds no work-pool slot, so a slow pack never holds back an image load.
   Viewer-made files always decode.
+- **`packed-images-read-as-files`** — a listed image in an image pack reads back as exactly the bytes
+  of its file, through the same backend read as an unpacked file. The scan, the rows, the names, the
+  thumbnails and every flow see the listing, never a pack. A pack may name only listed files, and a
+  file may be in one pack only; a manifest that breaks this is reported on the landing. A path that
+  no pack names is fetched by its own URL, so a manifest without `imagePacks` is served as before.
+  The page fetches a pack at most once while that fetch has not failed. A packed image has no URL
+  of its own, so Copy Path never copies one. The sites are the reader
+  (`standalone/packedImages.ts`), the manifest parser (`standalone/fsBackends.ts`), and the boot and
+  Copy Path in `standalone/adapter.ts`.
+- **`packs-counted-not-images`** — with packing, the publish limits count each image pack as one text
+  file, held to the text-file limit. The file count and the byte totals count the pack, never the
+  images in it as files of their own. The type and per-image checks still apply to every image,
+  packed or not: packing changes how a comparison is counted, never which images can be shared. A
+  pack is planned within `imagePackLimit`, from the file sizes, and the planned size is the size
+  that is checked and staged. The sites are `limitViolations` and the staging in
+  `standalone/sharePlan.ts`, and `imagePackLimit` in `standalone/packedImages.ts`.
 - **`pack-refuses-never-alters`** — the sharing script publishes the comparison's bytes unchanged
   or refuses. It never re-encodes, resizes, converts or drops a file to fit a limit. A refusal
   names every exceeded limit with its measured value and the offending files, exits non-zero, and

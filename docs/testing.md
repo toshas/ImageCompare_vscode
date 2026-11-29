@@ -129,20 +129,29 @@ The Vitest and Playwright configs live next to their tests (invoked via `--confi
 | `tupleLoadScheduling` | real source | The same policy where it costs money — the real provider's message loop against the real pool: browsing six tuples leaves only the current one queued, a cancelled load never reaches the filesystem, `tail` requests queue in their own class, the sweep keeps every speculative slot, dispose leaves nothing queued |
 | `openRollup` | real source | The open-path rollup: the pure formatter's spans against hand-computed marks, the real provider emitting exactly one `[IC-OPEN]` line ahead of the sweep, where each mark is *taken* (burnt wall time must surface in `other`, never in a neighbour), what debug costs when off (the init payload is handed to `JSON.stringify` exactly once with debug on and never with it off, measured on a real open), and the handle census — node's own resource list shows the three `fs.watch` handles an open creates gone after the close, and every 10 s poll interval it started cleared |
 
-Four suites pin the published comparison and its sharing script (`docs/standalone.md`, "Publishing a
-comparison"), importing the real `standalone/` modules: `publishedComparison` (the manifest's
-`files`, `host` and `thumbs`, and the regime table's flags and limits against the contract's
-literals), `viewerLayer` (merged listings, layer-first reads, refused writes and deletes of listed
-paths, persistence across a fresh layer, a refused write costing only itself, namespace isolation,
-the in-memory fallback — over an in-memory store the test injects), `packedThumbs` (the format, a bad file or entry
-falling back, a file that never answers timing out, splitting within a UTF-8 byte limit) and
-`shareComparison` (layout per input shape, names made safe by the lookalike table with the
-page's own `parsePublishedManifest` reading the staged manifest, every refusal kind including a
-file list the page would read back short, a layout the page would not open, and names that collide
-only by case or Unicode normalization, the checks running before any thumbnail is built, batching
-with the page in every batch, the script's modules bundling for node with no `vscode` module, and the staged bytes compared with the sources — the real `sharePlan` over the real node IO and sharp, on temp copies of
-`test/fixtures/images`; sharp is wrapped pass-through so a test can see that it is handed bytes, never
-a path — see Findings).
+Five suites pin the published comparison and its sharing script (`docs/standalone.md`, "Publishing a
+comparison"). Each imports the real `standalone/` modules:
+- `publishedComparison`: the manifest's `files`, `host`, `thumbs` and `imagePacks`, and the regime
+  table's flags and limits against the contract's literals.
+- `viewerLayer`: merged listings, layer-first reads, refused writes and deletes of listed paths,
+  persistence across a fresh layer, a refused write costing only itself, namespace isolation, and
+  the in-memory fallback, over an in-memory store the test injects.
+- `packedThumbs`: the format, a bad file or entry falling back, a file that never answers timing
+  out, and splitting within a UTF-8 byte limit.
+- `packedImages`: the pack plan's size equal to the written text's in UTF-8 bytes, a row that fits
+  in one pack never split, an image too big for any pack left unpacked, the size limit, a 0-byte
+  image read back as 0 bytes, and the reader fetching each pack once, retrying a failed fetch, and
+  reading an unpacked path by its own fetch.
+- `shareComparison`: layout per input shape; names made safe by the lookalike table, with the page's
+  own `parsePublishedManifest` reading the staged manifest; every refusal kind, including a file list
+  the page would read back short, a layout the page would not open, names that collide only by case
+  or Unicode normalization, and a file-count refusal that names `--pack-images` only when packing
+  was not asked for; the checks running before any thumbnail is built; batching with the page in
+  every batch; image packs counted as files, with the images in them held to the image checks; the
+  script's modules bundling for node with no `vscode` module; and the staged bytes compared with the
+  sources, packed ones included. It runs the real `sharePlan` over the real node IO and sharp, on
+  temp copies of `test/fixtures/images`. Sharp is wrapped pass-through, so a test can see that it is
+  handed bytes, never a path (see Findings).
 
 Two more suites sit in the same directory and import the real shipped code via the `vscode` mock
 alias: `test/unit/tupleMatching.test.ts` pins trie matching end to end (crop
@@ -394,8 +403,9 @@ fixed.
   regime row's flags, answers `copyResults` inside the click, wraps the published backend in an
   IndexedDB-backed layer namespaced by the manifest's directory, and flags listed images
   `readOnly`. It never polls a published root, serves packed thumbnails with the full-image fallback
-  and never holds a pool slot while the pack downloads. It copies without the async clipboard API (a
-  plain-http host), and copies a published file's URL as its path. The webview hides PPTX, shows
+  and never holds a pool slot while the pack downloads. It reads a packed image from its image pack.
+  It copies without the async clipboard API (a plain-http host), and copies a published file's URL
+  as its path, but a packed image's path in the comparison. The webview hides PPTX, shows
   results.txt and greys Delete from those flags.
 
   What stands in: only the `standalone published comparison ...` tests in
@@ -403,7 +413,7 @@ fixed.
   `test/webview/published-affordances.spec.ts`, each watched failing against its own break of
   `standalone/adapter.ts` or `src/webview/main.ts`. The rules underneath (the table, the manifest
   fields, the layer, the namespace, the packed-thumbs fallback and the sharing script's every
-  refusal) are mutation-covered in the four suites above, and the `readOnly` payload in
+  refusal) are mutation-covered in the five suites above, and the `readOnly` payload in
   `test/unit/initPayload.test.ts`. Limits: one test does not discriminate a single site and says so
   in its header: the structural-change test survives removing either of the two refresh sites, since
   both re-decide.

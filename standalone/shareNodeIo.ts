@@ -17,6 +17,7 @@ export const nodeShareIo: ShareIo = {
   kind: kindOf,
   list: async dir => Promise.all((await readdir(dir)).map(async name => ({ name, kind: await kindOf(join(dir, name)) }))),
   readText: p => readFile(p, 'utf8'),
+  readBytes: p => readFile(p),
   size: async p => (await stat(p)).size,
   thumbnail: async (source, maxSide, mime, jpegQuality) => {
     try {

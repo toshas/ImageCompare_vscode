@@ -3405,6 +3405,128 @@
           ]
         },
         {
+          "id": "published-packed-images",
+          "name": "Published comparison: images packed into a few JSON files (--pack-images), read back byte for byte, each pack fetched once",
+          "tests": [
+            {
+              "suite": "webview",
+              "match": "reads its images from the listed image packs, each pack fetched once"
+            },
+            {
+              "suite": "unit",
+              "match": "reads every entry back byte for byte as the writer stored it"
+            },
+            {
+              "suite": "unit",
+              "match": "plans each pack at exactly the UTF-8 size of the text written for it"
+            },
+            {
+              "suite": "unit",
+              "match": "keeps a row that fits a pack whole in one pack"
+            },
+            {
+              "suite": "unit",
+              "match": "continues a row too big for one pack in the next"
+            },
+            {
+              "suite": "unit",
+              "match": "leaves an image too big for any pack out of every pack"
+            },
+            {
+              "suite": "unit",
+              "match": "keeps every pack at most 8 MB and within 90% of the host's text-file limit"
+            },
+            {
+              "suite": "unit",
+              "match": "fetches each pack once, however many of its files are read and however concurrently"
+            },
+            {
+              "suite": "unit",
+              "match": "forgets a failed pack fetch, so the next read fetches the pack again"
+            },
+            {
+              "suite": "unit",
+              "match": "reads the image packs, absent meaning none"
+            },
+            {
+              "suite": "unit",
+              "match": "reports a pack naming a path the listing lacks, or one another pack already holds"
+            },
+            {
+              "suite": "unit",
+              "match": "stages the images inside image packs, byte for byte"
+            },
+            {
+              "suite": "unit",
+              "match": "fills each pack with whole rows in the page's row order"
+            },
+            {
+              "suite": "unit",
+              "match": "counts each image pack as one file and its bytes toward the version"
+            },
+            {
+              "suite": "unit",
+              "match": "holds every packed image to the type and per-image checks"
+            },
+            {
+              "suite": "unit",
+              "match": "stages the page, manifest, thumbs, plan and every image byte for byte"
+            },
+            {
+              "suite": "unit",
+              "match": "reads only its own format, and keeps any mime string where a thumbs file keeps two"
+            },
+            {
+              "suite": "unit",
+              "match": "stores each image under the browser's type for its extension, else a generic binary one"
+            },
+            {
+              "suite": "unit",
+              "match": "fills a pack with consecutive rows, every pack within the limit"
+            },
+            {
+              "suite": "unit",
+              "match": "reads a packed file's bytes from its pack, and a file no pack holds by its own fetch"
+            },
+            {
+              "suite": "unit",
+              "match": "reads a 0-byte image back as 0 bytes from its pack"
+            },
+            {
+              "suite": "unit",
+              "match": "fails the read of a path its pack does not hold, and only that read"
+            },
+            {
+              "suite": "unit",
+              "match": "reports image packs that are not a list of packs"
+            },
+            {
+              "suite": "unit",
+              "match": "packs a flat file list, the one row the page opens it as, into one pack"
+            },
+            {
+              "suite": "unit",
+              "match": "refuses a packed comparison the type checks refuse unpacked"
+            },
+            {
+              "suite": "unit",
+              "match": "never stages a pack whose image changed size after the limits were checked"
+            },
+            {
+              "suite": "unit",
+              "match": "counts the thumbs files it builds: a comparison they push over the file limit is refused"
+            },
+            {
+              "suite": "unit",
+              "match": "names --pack-images in a file-count refusal only when packing was not asked for"
+            },
+            {
+              "suite": "unit",
+              "match": "lets image packs spread over later publish calls"
+            }
+          ]
+        },
+        {
           "id": "share-comparison-script",
           "name": "Sharing script stages a comparison byte-for-byte or refuses (unservable types, size and count limits), never altering it",
           "tests": [

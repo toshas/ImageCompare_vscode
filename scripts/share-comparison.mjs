@@ -12,7 +12,7 @@ const PAGE = join(ROOT, 'dist', 'standalone', 'image_compare.html');
 
 function usage(message) {
   if (message) console.error(message);
-  console.error('usage: node scripts/share-comparison.mjs <folder | session.imagecompare> --out <dir> [--host claude-artifact|static] [--title <name>]');
+  console.error('usage: node scripts/share-comparison.mjs <folder | session.imagecompare> --out <dir> [--host claude-artifact|static] [--title <name>] [--pack-images]');
   process.exit(2);
 }
 
@@ -24,7 +24,8 @@ for (let i = 0; i < args.length; i++) {
   if (a === '--out' || a === '--host' || a === '--title') {
     if (i + 1 >= args.length) usage(`${a} needs a value`);
     opts[a.slice(2)] = args[++i];
-  } else if (a === '-h' || a === '--help') usage();
+  } else if (a === '--pack-images') opts.packImages = true;
+  else if (a === '-h' || a === '--help') usage();
   else if (a.startsWith('--')) usage(`unknown option ${a}`);
   else positional.push(a);
 }
@@ -71,9 +72,11 @@ try {
     host: opts.host,
     title: opts.title,
     pageHtml: readFileSync(PAGE, 'utf8'),
+    packImages: opts.packImages,
   }, nodeShareIo);
   console.log(`Staged "${summary.name}" for ${summary.host} in ${out}`);
   console.log(`  ${summary.images} images (${(summary.imageBytes / 1e6).toFixed(1)} MB), ${summary.thumbsFiles} thumbs file(s), ${(summary.totalBytes / 1e6).toFixed(1)} MB in total`);
+  if (summary.imagePacks > 0) console.log(`  ${summary.packedImages} of the images packed in ${summary.imagePacks} image pack(s)`);
   if (summary.thumbless.length > 0) console.log(`  ${summary.thumbless.length} image(s) with no packed thumbnail (decoded in the page instead): ${summary.thumbless.join(', ')}`);
   console.log(`  ${summary.batches} publish batch(es) — see publish-plan.json; every batch carries the page, batch 0 also the manifest and the thumbs`);
 } catch (err) {
