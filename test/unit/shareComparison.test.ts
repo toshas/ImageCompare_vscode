@@ -22,6 +22,7 @@ import {
 } from '../../standalone/sharePlan';
 import { nodeShareIo } from '../../standalone/shareNodeIo';
 import { parsePackedThumbs, decodePackedThumb } from '../../standalone/packedThumbs';
+import { parseImagePack } from '../../standalone/packedImages';
 import { HOST_REGIMES } from '../../standalone/hostRegimes';
 import { makeSolidPng } from '../fixtures/synthetic';
 
@@ -36,7 +37,7 @@ vi.mock('sharp', async importOriginal => {
 
 // Runtime-computed, as in publishedComparison.test.ts: fsBackends compiles under the standalone tsconfig.
 const backendsModule = '../../standalone/fsBackends';
-const { parsePublishedManifest } = await import(backendsModule) as { parsePublishedManifest(text: string): { files: string[] } };
+const { parsePublishedManifest } = await import(backendsModule) as { parsePublishedManifest(text: string): { files: string[]; imagePacks: Array<{ file: string; paths: string[] }> } };
 
 const FIXTURES = path.resolve(__dirname, '..', 'fixtures', 'images');
 const PAGE = '<!DOCTYPE html>\n<html><head><title>ImageCompare 0.5.0</title></head><body>page</body></html>';
@@ -66,8 +67,8 @@ function columnsFolder(): string {
   return path.join(tmp, 'cmp');
 }
 
-const share = (input: string, out: string, host: 'claude-artifact' | 'static' = 'claude-artifact', title?: string) =>
-  shareComparison({ input, out, host, title, pageHtml: PAGE }, nodeShareIo);
+const share = (input: string, out: string, host: 'claude-artifact' | 'static' = 'claude-artifact', title?: string, packImages?: boolean) =>
+  shareComparison({ input, out, host, title, pageHtml: PAGE, packImages }, nodeShareIo);
 
 async function refusal(run: Promise<unknown>): Promise<string[]> {
   const err = await run.then(() => null, e => e);
@@ -214,7 +215,7 @@ describe('share: staging', () => {
       .toEqual(['image_compare.html', 'imagecompare.json', 'imagecompare.thumbs.0.json', ...layoutPaths]);
     for (const f of plan.batches[0].files) expect(f.bytes).toBe(fs.statSync(path.join(out, f.path)).size);
 
-    expect(summary).toMatchObject({ name: 'cmp', host: 'claude-artifact', images: 5, thumbsFiles: 1, thumbless: [], batches: 1 });
+    expect(summary).toMatchObject({ name: 'cmp', host: 'claude-artifact', images: 5, thumbsFiles: 1, imagePacks: 0, packedImages: 0, thumbless: [], batches: 1 });
     expect(fs.readdirSync(out).sort()).toEqual(['gt', 'image_compare.html', 'imagecompare.json', 'imagecompare.thumbs.0.json', 'pred', 'publish-plan.json']);
   });
 
@@ -257,6 +258,76 @@ describe('share: staging', () => {
     fs.mkdirSync(out);
     await share(columnsFolder(), out);
     expect(fs.existsSync(path.join(out, 'imagecompare.json'))).toBe(true);
+  });
+});
+
+describe('share: packed images (docs/standalone.md, "Packed images")', () => {
+  it('stages the images inside image packs, byte for byte, the manifest listing every image and naming its pack', async () => {
+    const input = columnsFolder();
+    const out = path.join(tmp, 'out');
+    const summary = await share(input, out, 'claude-artifact', undefined, true);
+    const layoutPaths = ['gt/airplane.jpg', 'gt/baboon.jpg', 'pred/airplane.jpg', 'pred/baboon.jpg', 'pred/tiny.png'];
+    expect(fs.readdirSync(out).sort()).toEqual(['image_compare.html', 'imagecompare.images.0.json', 'imagecompare.json', 'imagecompare.thumbs.0.json', 'publish-plan.json']);
+
+    const text = fs.readFileSync(path.join(out, 'imagecompare.json'), 'utf8');
+    // Rows in the page's order (airplane, baboon, tiny), each row's columns together.
+    const rowMajor = ['gt/airplane.jpg', 'pred/airplane.jpg', 'gt/baboon.jpg', 'pred/baboon.jpg', 'pred/tiny.png'];
+    expect(JSON.parse(text)).toEqual({ files: layoutPaths, host: 'claude-artifact', thumbs: ['imagecompare.thumbs.0.json'], imagePacks: [{ file: 'imagecompare.images.0.json', paths: rowMajor }] });
+    // The page's own parser, the one the published page runs on this very file.
+    expect(parsePublishedManifest(text).imagePacks).toEqual([{ file: 'imagecompare.images.0.json', paths: rowMajor }]);
+
+    const entries = parseImagePack(fs.readFileSync(path.join(out, 'imagecompare.images.0.json'), 'utf8'));
+    expect([...entries.keys()]).toEqual(rowMajor);
+    for (const rel of layoutPaths) expect(Buffer.from(entries.get(rel)!.data, 'base64').equals(fs.readFileSync(path.join(input, rel)))).toBe(true);
+    expect(entries.get('pred/tiny.png')!.mime).toBe('image/png');
+    expect(entries.get('gt/airplane.jpg')!.mime).toBe('image/jpeg');
+
+    const plan = JSON.parse(fs.readFileSync(path.join(out, 'publish-plan.json'), 'utf8'));
+    expect(plan.batches[0].files.map((f: { path: string }) => f.path))
+      .toEqual(['image_compare.html', 'imagecompare.json', 'imagecompare.thumbs.0.json', 'imagecompare.images.0.json']);
+    for (const f of plan.batches[0].files) expect(f.bytes).toBe(fs.statSync(path.join(out, f.path)).size);
+    expect(summary).toMatchObject({ images: 5, thumbsFiles: 1, imagePacks: 1, packedImages: 5, batches: 1 });
+    expect(summary.totalBytes).toBe(plan.batches[0].bytes);
+  });
+
+  it('fills each pack with whole rows in the page\'s row order, and stages an image too big for any pack as its own file', async () => {
+    // Columns of 1 MB files: a row of three is 4 MB of base64, so an 8 MB pack holds one row.
+    for (const column of ['c1', 'c2', 'c3']) {
+      for (const row of ['r10', 'r2', 'r1']) put(`big/${column}/${row}.png`, Buffer.alloc(1_000_000, column.length + row.length));
+    }
+    put('big/c1/r3.png', Buffer.alloc(7_000_000, 7));
+    const out = path.join(tmp, 'out');
+    const summary = await share(path.join(tmp, 'big'), out, 'claude-artifact', undefined, true);
+    const manifest = JSON.parse(fs.readFileSync(path.join(out, 'imagecompare.json'), 'utf8'));
+    expect(manifest.imagePacks).toEqual(['r1', 'r2', 'r10'].map((row, i) => ({ file: `imagecompare.images.${i}.json`, paths: ['c1', 'c2', 'c3'].map(c => `${c}/${row}.png`) })));
+    expect(manifest.files).toContain('c1/r3.png');
+    expect(fs.readFileSync(path.join(out, 'c1', 'r3.png')).equals(fs.readFileSync(path.join(tmp, 'big/c1/r3.png')))).toBe(true);
+    expect(summary).toMatchObject({ images: 10, imagePacks: 3, packedImages: 9 });
+  }, 30_000);
+
+  it('packs a flat file list, the one row the page opens it as, into one pack', async () => {
+    put('flat/a_gt.jpg', photo('airplane.jpg'));
+    put('flat/a_pred.jpg', photo('baboon.jpg'));
+    const out = path.join(tmp, 'out');
+    await share(path.join(tmp, 'flat'), out, 'claude-artifact', undefined, true);
+    expect(JSON.parse(fs.readFileSync(path.join(out, 'imagecompare.json'), 'utf8')).imagePacks).toEqual([{ file: 'imagecompare.images.0.json', paths: ['a_gt.jpg', 'a_pred.jpg'] }]);
+  });
+
+  it('refuses a packed comparison the type checks refuse unpacked, and stages nothing', async () => {
+    const input = columnsFolder();
+    put('cmp/pred/depth.tif', await sharp(photo('airplane.jpg')).tiff().toBuffer());
+    const out = path.join(tmp, 'out');
+    const v = await refusal(share(input, out, 'claude-artifact', undefined, true));
+    expect(v).toEqual(['1 image(s) of a type this host does not serve (it serves .png .jpg .jpeg .gif .webp): pred/depth.tif']);
+    expect(fs.existsSync(out)).toBe(false);
+  });
+
+  it('never stages a pack whose image changed size after the limits were checked', async () => {
+    const out = path.join(tmp, 'out');
+    const grown = { ...nodeShareIo, readBytes: async (p: string) => Buffer.concat([await nodeShareIo.readBytes(p), Buffer.alloc(3)]) };
+    const err = await shareComparison({ input: columnsFolder(), out, host: 'claude-artifact', pageHtml: PAGE, packImages: true }, grown).then(() => null, e => e);
+    expect((err as Error).message).toBe('imagecompare.images.0.json: an image changed size while it was packed');
+    expect(fs.existsSync(out)).toBe(false);
   });
 });
 
@@ -363,9 +434,25 @@ describe('share: refuses, never alters (docs/standalone.md: pack-refuses-never-a
     for (let i = 0; i < 509; i++) put(`many/c/${String(i).padStart(3, '0')}.png`, png);
     const out = path.join(tmp, 'out');
     const v = await refusal(share(path.join(tmp, 'many'), out));
-    expect(v).toEqual(['512 files (3 page/manifest/thumbs + 509 images) exceed the 511-file limit per published version']);
+    expect(v).toEqual(['512 files (3 page/manifest/thumbs + 509 images) exceed the 511-file limit per published version; --pack-images stages the images in a few image packs instead']);
     expect(fs.existsSync(out)).toBe(false);
+    // Packed, the same comparison is four files: page, manifest, thumbs and one pack.
+    const summary = await share(path.join(tmp, 'many'), out, 'claude-artifact', undefined, true);
+    expect(summary).toMatchObject({ images: 509, imagePacks: 1, packedImages: 509, batches: 1 });
+    expect(fs.readdirSync(out).sort()).toEqual(['image_compare.html', 'imagecompare.images.0.json', 'imagecompare.json', 'imagecompare.thumbs.0.json', 'publish-plan.json']);
   }, 30_000);
+
+  it('names --pack-images in a file-count refusal only when packing was not asked for', async () => {
+    const png = makeSolidPng(2, 2, [1, 2, 3]);
+    for (let i = 0; i < 510; i++) put(`many/c/${String(i).padStart(3, '0')}.png`, png);
+    // Each image measured at 9 MB, too big for any 8 MB pack, so packing stages every one as its own file.
+    const heavy = { ...nodeShareIo, size: async () => 9_000_000 };
+    const v = await refusal(shareComparison({ input: path.join(tmp, 'many'), out: path.join(tmp, 'out'), host: 'claude-artifact', pageHtml: PAGE, packImages: true }, heavy));
+    expect(v).toEqual([
+      '512 files (2 page/manifest/thumbs + 510 images) exceed the 511-file limit per published version',
+      '4590.0 MB in total exceeds the 256.0 MB limit per published version',
+    ]);
+  });
 
   it('refuses types the host does not serve, naming every file, and stages nothing', async () => {
     const input = columnsFolder();
@@ -501,7 +588,40 @@ describe('share: limits are the regime row\'s (docs/standalone.md: host-regime-i
 
   it('counts page, manifest and thumbs files toward the per-version file limit', () => {
     const v = limitViolations([page(), manifest, { path: 'imagecompare.thumbs.0.json', bytes: 10, kind: 'thumbs' }, ...images(509, 10)], limits);
-    expect(v).toEqual(['512 files (3 page/manifest/thumbs + 509 images) exceed the 511-file limit per published version']);
+    expect(v).toEqual(['512 files (3 page/manifest/thumbs + 509 images) exceed the 511-file limit per published version; --pack-images stages the images in a few image packs instead']);
+  });
+
+  // docs/standalone.md: packs-counted-not-images — a pack is one text file; the images inside it
+  // are no files of their own, but each is still held to the image checks.
+  const pack = (i: number, bytes: number): StagedFile => ({ path: `imagecompare.images.${i}.json`, bytes, kind: 'imagePack' });
+
+  it('counts each image pack as one file and its bytes toward the version, never the images inside it', () => {
+    const packed = images(2000, 100_000);
+    expect(limitViolations([page(), manifest, pack(0, 8_000_000), pack(1, 8_000_000)], limits, packed)).toEqual([]);
+    const v = limitViolations([page(), manifest, ...Array.from({ length: 33 }, (_, i) => pack(i, 8_000_000)), ...images(500, 10)], limits, packed, true);
+    expect(v).toEqual([
+      '535 files (2 page/manifest/thumbs + 33 image packs + 500 images) exceed the 511-file limit per published version',
+      '264.3 MB in total exceeds the 256.0 MB limit per published version',
+    ]);
+  });
+
+  it('holds every packed image to the type and per-image checks, and each pack to the text-file limit', () => {
+    const packed = [{ path: 'c/depth.tif', bytes: 10, kind: 'image' as const }, { path: 'c/huge.png', bytes: 15_000_001, kind: 'image' as const }];
+    const v = limitViolations([page(), manifest, pack(0, 16_000_001)], limits, packed);
+    expect(v).toEqual([
+      '1 image(s) of a type this host does not serve (it serves .png .jpg .jpeg .gif .webp): c/depth.tif',
+      '1 image(s) over the 15.0 MB per-image limit: c/huge.png (15.0 MB)',
+      '1 text file(s) over the 16.0 MB per-text-file limit: imagecompare.images.0.json (16.0 MB)',
+    ]);
+  });
+
+  it('lets image packs spread over later publish calls: only the page, manifest and thumbs must fit the first', () => {
+    const packs = Array.from({ length: 10 }, (_, i) => pack(i, 8_000_000));
+    expect(limitViolations([page(), manifest, ...packs], limits, images(900, 80_000))).toEqual([]);
+    const batches = planBatches([page(), manifest, ...packs], limits);
+    expect(batches[0].slice(0, 2).map(f => f.path)).toEqual(['image_compare.html', 'imagecompare.json']);
+    expect(batches.flatMap((b, i) => (i === 0 ? b : b.slice(1))).map(f => f.path)).toEqual(['image_compare.html', 'imagecompare.json', ...packs.map(f => f.path)]);
+    for (const batch of batches) expect(batch.reduce((n, f) => n + f.bytes, 0)).toBeLessThanOrEqual(64_000_000);
   });
 
   it('names the total-size limit with the measured total', () => {

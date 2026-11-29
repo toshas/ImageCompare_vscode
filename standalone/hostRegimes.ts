@@ -10,11 +10,11 @@ export interface RegimeCapabilities {
 export interface PublishLimits {
   /** Lower-case image extensions the host serves; anything else is refused at publish. */
   imageExtensions: readonly string[];
-  /** Files per published version: page, manifest, thumbs files and images. */
+  /** Files per published version: page, manifest, thumbs files, image packs and images. */
   maxFilesPerVersion: number;
   maxBytesPerVersion: number;
   maxBytesPerImage: number;
-  /** Per text file: the page, the manifest, each thumbs file. */
+  /** Per text file: the page, the manifest, each thumbs file and image pack. */
   maxBytesPerTextFile: number;
   maxFilesPerPublish: number;
   maxBytesPerPublish: number;

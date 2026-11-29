@@ -21,20 +21,26 @@ export function thumbnailMimeFor(name: string): PackedThumbMime {
   return name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
 }
 
-/** One thumbs file's entries keyed by listed path; throws on bad JSON or an unknown format, skips a malformed entry. */
-export function parsePackedThumbs(text: string): Map<string, PackedThumb> {
+/** One pack file's entries keyed by listed path; throws on bad JSON or a format other than `format`, skips an entry with no data (empty data too, unless `keepsEmpty`) or a mime `acceptsMime` refuses. */
+export function parsePack<M extends string>(text: string, format: string, acceptsMime: (mime: unknown) => mime is M, keepsEmpty = false): Map<string, { mime: M; data: string }> {
   const parsed = JSON.parse(text) as { format?: unknown; entries?: unknown } | null;
-  if (parsed?.format !== PACKED_THUMBS_FORMAT) throw new Error(`not an ${PACKED_THUMBS_FORMAT} file`);
+  if (parsed?.format !== format) throw new Error(`not an ${format} file`);
   const entries = parsed.entries;
   if (typeof entries !== 'object' || entries === null || Array.isArray(entries)) throw new Error('no entries');
-  const out = new Map<string, PackedThumb>();
+  const out = new Map<string, { mime: M; data: string }>();
   for (const [path, entry] of Object.entries(entries as Record<string, unknown>)) {
     const e = entry as { mime?: unknown; data?: unknown } | null;
-    if ((e?.mime === 'image/png' || e?.mime === 'image/jpeg') && typeof e.data === 'string' && e.data.length > 0) {
-      out.set(path, { mime: e.mime, data: e.data });
+    const mime = e?.mime;
+    if (acceptsMime(mime) && typeof e?.data === 'string' && (keepsEmpty || e.data.length > 0)) {
+      out.set(path, { mime, data: e.data });
     }
   }
   return out;
+}
+
+/** One thumbs file's entries keyed by listed path; throws on bad JSON or an unknown format, skips a malformed entry. */
+export function parsePackedThumbs(text: string): Map<string, PackedThumb> {
+  return parsePack(text, PACKED_THUMBS_FORMAT, (mime): mime is PackedThumbMime => mime === 'image/png' || mime === 'image/jpeg');
 }
 
 /** How long the strip waits on one thumbs file before decoding full images instead. */
@@ -56,7 +62,7 @@ export async function loadPackedThumbs(paths: readonly string[], fetchText: (pat
 }
 
 /** The entry's bytes, or null when its base64 does not decode (the caller then decodes the full image). */
-export function decodePackedThumb(entry: PackedThumb): Uint8Array | null {
+export function decodePackedThumb(entry: { mime: string; data: string }): Uint8Array | null {
   try {
     const binary = atob(entry.data);
     const bytes = new Uint8Array(binary.length);
@@ -72,10 +78,17 @@ export function utf8Length(text: string): number {
   return new TextEncoder().encode(text).length;
 }
 
+/** A pack file's text up to its entries, which follow comma-separated and then PACK_TAIL. */
+export const packHead = (format: string): string => `{"format":${JSON.stringify(format)},"entries":{`;
+export const PACK_TAIL = '}}';
+
+/** One entry as a pack file holds it. */
+export const packEntry = (path: string, mime: string, data: string): string => `${JSON.stringify(path)}:${JSON.stringify({ mime, data })}`;
+
 /** Thumbs files' texts, entries in order, each file within `maxBytes` (null: one file); an entry too big to fit any file is returned in `oversized`, never dropped silently. */
 export function packThumbFiles(entries: ReadonlyArray<{ path: string } & PackedThumb>, maxBytes: number | null): { texts: string[]; oversized: string[] } {
-  const head = `{"format":${JSON.stringify(PACKED_THUMBS_FORMAT)},"entries":{`;
-  const tail = '}}';
+  const head = packHead(PACKED_THUMBS_FORMAT);
+  const tail = PACK_TAIL;
   const texts: string[] = [];
   const oversized: string[] = [];
   let parts: string[] = [];
@@ -86,7 +99,7 @@ export function packThumbFiles(entries: ReadonlyArray<{ path: string } & PackedT
     size = utf8Length(head) + utf8Length(tail);
   };
   for (const entry of entries) {
-    const part = `${JSON.stringify(entry.path)}:${JSON.stringify({ mime: entry.mime, data: entry.data })}`;
+    const part = packEntry(entry.path, entry.mime, entry.data);
     const partSize = utf8Length(part);
     const alone = utf8Length(head) + utf8Length(tail) + partSize;
     if (maxBytes !== null && alone > maxBytes) {

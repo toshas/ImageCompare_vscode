@@ -1,13 +1,15 @@
-/** The sharing script's decisions — layout, limit checks, thumbs packing, publish batches — and its sequence over injected IO (docs/standalone.md, "The sharing script"). */
+/** The sharing script's decisions — layout, limit checks, thumbs and image packing, publish batches — and its sequence over injected IO (docs/standalone.md, "The sharing script"). */
 import * as path from 'path';
 import { parseSessionFile } from '../src/sessionFile';
 import { disambiguateDirectoryNames } from '../src/modalityNames';
 import { isImageFile } from '../src/types';
 import { enumeratedImages } from '../src/cropPlan';
 import { MODES } from '../src/modePolicy';
+import { naturalCompare } from '../src/watcherLogic';
 import { isPublishedPath } from './publishedPath';
 import { hostRegime, HostRegimeName, PublishLimits } from './hostRegimes';
 import { PackedThumbMime, packThumbFiles, THUMBNAIL_JPEG_QUALITY, THUMBNAIL_SIZE, thumbnailMimeFor, utf8Length } from './packedThumbs';
+import { imagePackLimit, imagePackText, packedImageMime, planImagePacks } from './packedImages';
 
 export type EntryKind = 'file' | 'dir' | undefined;
 
@@ -17,6 +19,8 @@ export interface ShareIo {
   kind(p: string): Promise<EntryKind>;
   list(dir: string): Promise<Array<{ name: string; kind: EntryKind }>>;
   readText(p: string): Promise<string>;
+  /** The file's bytes, read only to pack an image as their base64 (docs/standalone.md: pack-refuses-never-alters). */
+  readBytes(p: string): Promise<Uint8Array>;
   size(p: string): Promise<number>;
   /** The encoded thumbnail, longest side at most `maxSide`, never enlarged; null when the source does not decode. */
   thumbnail(source: string, maxSide: number, mime: PackedThumbMime, jpegQuality: number): Promise<Uint8Array | null>;
@@ -50,6 +54,7 @@ const PAGE_NAME = 'image_compare.html';
 const MANIFEST_NAME = 'imagecompare.json';
 const PLAN_NAME = 'publish-plan.json';
 const thumbsFileName = (index: number): string => `imagecompare.thumbs.${index}.json`;
+const imagePackFileName = (index: number): string => `imagecompare.images.${index}.json`;
 
 const byPath = (a: LayoutImage, b: LayoutImage) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
@@ -218,19 +223,23 @@ export async function planLayout(input: string, io: ShareIo): Promise<ShareLayou
 export interface StagedFile {
   path: string;
   bytes: number;
-  kind: 'page' | 'manifest' | 'thumbs' | 'image';
+  kind: 'page' | 'manifest' | 'thumbs' | 'imagePack' | 'image';
 }
 
 const mb = (bytes: number): string => `${(bytes / 1_000_000).toFixed(1)} MB`;
 const listed = (files: ReadonlyArray<{ path: string; bytes?: number }>): string =>
   files.map(f => (f.bytes === undefined ? f.path : `${f.path} (${mb(f.bytes)})`)).join(', ');
 
-/** Every limit the regime's row sets that the staged set exceeds, each naming the limit, the measured value and the offending files (docs/standalone.md: pack-refuses-never-alters). */
-export function limitViolations(files: readonly StagedFile[], limits: PublishLimits | null): string[] {
+/** Every limit the regime's row sets that the staged set exceeds, each naming the limit, the measured value and the offending files; `packed` are the images inside its image packs, `packing` whether packing was asked for (docs/standalone.md: pack-refuses-never-alters) (docs/standalone.md: packs-counted-not-images). */
+export function limitViolations(files: readonly StagedFile[], limits: PublishLimits | null, packed: readonly StagedFile[] = [], packing = false): string[] {
   if (!limits) return [];
   const out: string[] = [];
-  const images = files.filter(f => f.kind === 'image');
+  const own = files.filter(f => f.kind === 'image');
+  // A packed image is no file of its own, but every image is held to the image checks (docs/standalone.md: packs-counted-not-images).
+  const images = [...own, ...packed];
   const texts = files.filter(f => f.kind !== 'image');
+  const packs = texts.filter(f => f.kind === 'imagePack');
+  const lead = texts.filter(f => f.kind !== 'imagePack');
   const unserved = images.filter(f => !limits.imageExtensions.includes(path.extname(f.path).toLowerCase()));
   if (unserved.length > 0) {
     out.push(`${unserved.length} image(s) of a type this host does not serve (it serves ${limits.imageExtensions.join(' ')}): ${listed(unserved.map(f => ({ path: f.path })))}`);
@@ -240,13 +249,15 @@ export function limitViolations(files: readonly StagedFile[], limits: PublishLim
   const bigTexts = texts.filter(f => f.bytes > limits.maxBytesPerTextFile);
   if (bigTexts.length > 0) out.push(`${bigTexts.length} text file(s) over the ${mb(limits.maxBytesPerTextFile)} per-text-file limit: ${listed(bigTexts)}`);
   if (files.length > limits.maxFilesPerVersion) {
-    out.push(`${files.length} files (${texts.length} page/manifest/thumbs + ${images.length} images) exceed the ${limits.maxFilesPerVersion}-file limit per published version`);
+    const counts = `${lead.length} page/manifest/thumbs${packs.length > 0 ? ` + ${packs.length} image packs` : ''} + ${own.length} images`;
+    const hint = packing ? '' : '; --pack-images stages the images in a few image packs instead';
+    out.push(`${files.length} files (${counts}) exceed the ${limits.maxFilesPerVersion}-file limit per published version${hint}`);
   }
   const total = files.reduce((n, f) => n + f.bytes, 0);
   if (total > limits.maxBytesPerVersion) out.push(`${mb(total)} in total exceeds the ${mb(limits.maxBytesPerVersion)} limit per published version`);
-  const textBytes = texts.reduce((n, f) => n + f.bytes, 0);
-  if (texts.length > limits.maxFilesPerPublish || textBytes > limits.maxBytesPerPublish) {
-    out.push(`The page, manifest and thumbs files alone (${texts.length} files, ${mb(textBytes)}) exceed one publish call (${limits.maxFilesPerPublish} files, ${mb(limits.maxBytesPerPublish)}): ${listed(texts)}`);
+  const textBytes = lead.reduce((n, f) => n + f.bytes, 0);
+  if (lead.length > limits.maxFilesPerPublish || textBytes > limits.maxBytesPerPublish) {
+    out.push(`The page, manifest and thumbs files alone (${lead.length} files, ${mb(textBytes)}) exceed one publish call (${limits.maxFilesPerPublish} files, ${mb(limits.maxBytesPerPublish)}): ${listed(lead)}`);
   }
   return out;
 }
@@ -289,6 +300,8 @@ export interface ShareOptions {
   title?: string;
   /** The built standalone page's text. */
   pageHtml: string;
+  /** Stage the images inside image packs instead of one file each (docs/standalone.md, "Packed images"). */
+  packImages?: boolean;
 }
 
 export interface ShareSummary {
@@ -297,10 +310,25 @@ export interface ShareSummary {
   images: number;
   imageBytes: number;
   thumbsFiles: number;
+  /** Image pack files staged; 0 without packing. */
+  imagePacks: number;
+  /** Images staged inside those packs rather than as files. */
+  packedImages: number;
   /** Listed images the thumbnail encoder could not decode; they decode in the page instead. */
   thumbless: string[];
   batches: number;
   totalBytes: number;
+}
+
+/** The layout's images as the page's rows, in its row order: the files sharing a stem across columns, or the one row a flat file list opens as (docs/standalone.md, "Packed images"). */
+function layoutRows<T extends { path: string }>(images: readonly T[]): T[][] {
+  if (!images.some(img => img.path.includes('/'))) return [[...images]];
+  const rows = new Map<string, T[]>();
+  for (const img of images) {
+    const stem = img.path.substring(img.path.indexOf('/') + 1).replace(/\.[^.]*$/, '');
+    rows.set(stem, [...(rows.get(stem) ?? []), img]);
+  }
+  return [...rows.keys()].sort(naturalCompare).map(stem => rows.get(stem)!);
 }
 
 /** Thumbnails for the listed images, a few at a time. */
@@ -340,13 +368,22 @@ export async function shareComparison(options: ShareOptions, io: ShareIo): Promi
   }
   const sizes = await Promise.all(layout.images.map(img => io.size(img.source)));
   const page = setPageTitle(options.pageHtml, options.title ?? layout.name);
-  const manifestFor = (thumbsNames: readonly string[]) =>
-    `${JSON.stringify({ files: layout.images.map(img => img.path), host: options.host, ...(thumbsNames.length > 0 ? { thumbs: thumbsNames } : {}) }, null, 1)}\n`;
-  const pageFile: StagedFile = { path: PAGE_NAME, bytes: utf8Length(page), kind: 'page' };
   const imageFiles = layout.images.map((img, i): StagedFile => ({ path: img.path, bytes: sizes[i], kind: 'image' }));
+  // Planned from sizes alone, so the packs are counted before any image is read.
+  const plannedPacks = options.packImages ? planImagePacks(layoutRows(imageFiles), imagePackLimit(limits?.maxBytesPerTextFile ?? null)) : [];
+  const packNames = plannedPacks.map((_, i) => imagePackFileName(i));
+  const inPack = new Set(plannedPacks.flatMap(p => p.paths));
+  const imagePacks = plannedPacks.length > 0 ? { imagePacks: plannedPacks.map((p, i) => ({ file: packNames[i], paths: p.paths })) } : {};
+  const manifestFor = (thumbsNames: readonly string[]) =>
+    `${JSON.stringify({ files: layout.images.map(img => img.path), host: options.host, ...(thumbsNames.length > 0 ? { thumbs: thumbsNames } : {}), ...imagePacks }, null, 1)}\n`;
+  const pageFile: StagedFile = { path: PAGE_NAME, bytes: utf8Length(page), kind: 'page' };
+  const packFiles = plannedPacks.map((p, i): StagedFile => ({ path: packNames[i], bytes: p.bytes, kind: 'imagePack' }));
+  // The host counts each pack as one file and never the images inside it (docs/standalone.md: packs-counted-not-images).
+  const ownFiles = imageFiles.filter(f => !inPack.has(f.path));
+  const packedFiles = imageFiles.filter(f => inPack.has(f.path));
 
   // Every type, count, size and name check runs before any thumbnail is built, so a refusal is immediate.
-  const before = [...early, ...limitViolations([pageFile, { path: MANIFEST_NAME, bytes: utf8Length(manifestFor([])), kind: 'manifest' }, ...imageFiles], limits)];
+  const before = [...early, ...limitViolations([pageFile, { path: MANIFEST_NAME, bytes: utf8Length(manifestFor([])), kind: 'manifest' }, ...packFiles, ...ownFiles], limits, packedFiles, options.packImages)];
   if (before.length > 0) throw new ShareRefusal(before);
 
   const thumbs = await makeThumbs(layout.images, io);
@@ -357,10 +394,11 @@ export async function shareComparison(options: ShareOptions, io: ShareIo): Promi
     pageFile,
     { path: MANIFEST_NAME, bytes: utf8Length(manifest), kind: 'manifest' },
     ...packed.texts.map((text, i) => ({ path: thumbsNames[i], bytes: utf8Length(text), kind: 'thumbs' as const })),
-    ...imageFiles,
+    ...packFiles,
+    ...ownFiles,
   ];
   // Thumbs files count and weigh too: the same limits again, now with them in.
-  const violations = limitViolations(staged, limits);
+  const violations = limitViolations(staged, limits, packedFiles, options.packImages);
   if (packed.oversized.length > 0) violations.push(`${packed.oversized.length} thumbnail(s) too large for any thumbs file: ${packed.oversized.join(', ')}`);
   if (violations.length > 0) throw new ShareRefusal(violations);
 
@@ -373,7 +411,17 @@ export async function shareComparison(options: ShareOptions, io: ShareIo): Promi
     await io.writeFile(path.join(options.out, PAGE_NAME), page);
     await io.writeFile(path.join(options.out, MANIFEST_NAME), manifest);
     for (let i = 0; i < packed.texts.length; i++) await io.writeFile(path.join(options.out, thumbsNames[i]), packed.texts[i]);
-    for (const img of layout.images) {
+    const sourceOf = new Map(layout.images.map(img => [img.path, img.source]));
+    for (let i = 0; i < plannedPacks.length; i++) {
+      const entries: Array<{ path: string; mime: string; data: string }> = [];
+      // Byte for byte: a packed image is its file's bytes in base64, never decoded or re-encoded (docs/standalone.md: pack-refuses-never-alters).
+      for (const p of plannedPacks[i].paths) entries.push({ path: p, mime: packedImageMime(p), data: Buffer.from(await io.readBytes(sourceOf.get(p)!)).toString('base64') });
+      const text = imagePackText(entries);
+      // The limits were checked against the planned size; a source that changed since is never staged (docs/standalone.md: packs-counted-not-images).
+      if (utf8Length(text) !== plannedPacks[i].bytes) throw new Error(`${packNames[i]}: an image changed size while it was packed`);
+      await io.writeFile(path.join(options.out, packNames[i]), text);
+    }
+    for (const img of layout.images.filter(img => !inPack.has(img.path))) {
       const dest = path.join(options.out, ...img.path.split('/'));
       await io.mkdirp(path.dirname(dest));
       // Byte for byte: the image is copied, never decoded or re-encoded (docs/standalone.md: pack-refuses-never-alters).
@@ -393,6 +441,8 @@ export async function shareComparison(options: ShareOptions, io: ShareIo): Promi
     images: layout.images.length,
     imageBytes: sizes.reduce((n, b) => n + b, 0),
     thumbsFiles: packed.texts.length,
+    imagePacks: plannedPacks.length,
+    packedImages: inPack.size,
     thumbless: thumbs.thumbless,
     batches: batches.length,
     totalBytes: staged.reduce((n, f) => n + f.bytes, 0),

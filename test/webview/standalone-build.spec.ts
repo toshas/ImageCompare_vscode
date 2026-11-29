@@ -717,6 +717,50 @@ test.describe('standalone published comparison for a Claude artifact', () => {
     // Writable now (the viewer layer) but nothing outside the page can change it: no poll timer.
     expect(intervals.filter(ms => ms === pollMs)).toEqual([]);
   });
+
+  // docs/standalone.md: packed-images-read-as-files — no image is served as a file of its own here,
+  // so every image on screen and in the strip came out of a pack.
+  test('standalone published comparison reads its images from the listed image packs, each pack fetched once', async ({ page }) => {
+    const files: Record<string, Buffer> = {
+      ...twoRows(),
+      'gt/scene_03_gt.png': makeSolidPng(7, 5, [0, 255, 255]),
+      'pred/scene_03_pred.png': makeSolidPng(4, 4, [255, 0, 255]),
+    };
+    const pack = (paths: string[]) => Buffer.from(JSON.stringify({
+      format: 'imagecompare-images-1',
+      entries: Object.fromEntries(paths.map(p => [p, { mime: 'image/png', data: files[p].toString('base64') }])),
+    }));
+    const firstTwoRows = ['gt/scene_01_gt.png', 'pred/scene_01_pred.png', 'gt/scene_02_gt.png', 'pred/scene_02_pred.png'];
+    const thirdRow = ['gt/scene_03_gt.png', 'pred/scene_03_pred.png'];
+    published.set('/art-packs/imagecompare.json', Buffer.from(JSON.stringify({
+      files: Object.keys(files),
+      host: 'claude-artifact',
+      imagePacks: [{ file: 'imagecompare.images.0.json', paths: firstTwoRows }, { file: 'imagecompare.images.1.json', paths: thirdRow }],
+    })));
+    published.set('/art-packs/imagecompare.images.0.json', pack(firstTwoRows));
+    published.set('/art-packs/imagecompare.images.1.json', pack(thirdRow));
+    await openPublished(page, 'art-packs', 3);
+
+    const canvasIs = (w: number, h: number) => page.waitForFunction(([w, h]) => {
+      const c = document.getElementById('canvas') as HTMLCanvasElement | null;
+      return !!c && c.width === w && c.height === h;
+    }, [w, h]);
+    await canvasIs(8, 6);
+    await page.keyboard.press('ArrowDown');
+    await canvasIs(9, 7);
+    // No thumbs file: the strip decodes every image, each at its own size, so both packs are read.
+    await expect.poll(() => page.$$eval('.carousel-row .carousel-thumb', imgs => imgs
+      .filter(i => (i as HTMLImageElement).src.startsWith('blob:') && (i as HTMLImageElement).naturalWidth > 0)
+      .map(i => (i as HTMLImageElement).naturalWidth)
+      .sort((a, b) => a - b))).toEqual([4, 5, 6, 7, 8, 9]);
+    const fetched = requested.filter(r => r.startsWith('GET /art-packs/') && !r.endsWith('.html') && !r.endsWith('/imagecompare.json'));
+    expect(fetched.sort()).toEqual(['GET /art-packs/imagecompare.images.0.json', 'GET /art-packs/imagecompare.images.1.json']);
+
+    // A packed image has no URL of its own, so Copy Path copies its path in the comparison.
+    await page.locator('#viewer').click({ button: 'right' });
+    await page.locator('#context-menu [data-action-id="copyPath"]').click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('/comparison/gt/scene_02_gt.png');
+  });
 });
 
 test('standalone published comparisons in sibling directories keep separate votes', async ({ page }) => {

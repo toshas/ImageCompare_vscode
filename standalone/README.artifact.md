@@ -45,7 +45,7 @@ with the sharing script in [toshas/ImageCompare_vscode](https://github.com/tosha
 `.imagecompare` session:
 
 ```bash
-node scripts/share-comparison.mjs <folder | session.imagecompare> --out <dir> [--host claude-artifact|static] [--title <name>]
+node scripts/share-comparison.mjs <folder | session.imagecompare> --out <dir> [--host claude-artifact|static] [--title <name>] [--pack-images]
 ```
 
 It builds `image_compare.html` from that checkout and stages it unmodified but for its title, an `imagecompare.json` listing the
