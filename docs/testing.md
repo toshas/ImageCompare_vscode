@@ -1485,6 +1485,11 @@ fixed.
   hidden locally and only CI caught it. A unit test that runs a webview module stubs every browser
   global the module reads. Run the unit suite once on the CI's Node version before a push.
 
+- **A copy spec passed on Linux and Windows and failed on macOS** *(fixed)* —
+  `test/webview/copy-progress.spec.ts` pressed `Control+c`. On macOS the copy shortcut is Cmd+C, so
+  no `copy` event fired and no copy started. A key press that stands for a platform shortcut uses
+  Playwright's `ControlOrMeta`. Only the CI matrix runs macOS.
+
 ## The generated-output rule
 
 **A generator writes only into a directory `.gitignore` already covers — and it writes.** Not a style

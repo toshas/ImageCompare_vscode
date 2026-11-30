@@ -128,7 +128,7 @@ test.describe('copy progress: Copy Image and Ctrl+C', () => {
   }
 
   async function copyViaKeys(page: Page, expectedEncodes: number): Promise<void> {
-    await page.keyboard.press('Control+c');
+    await page.keyboard.press('ControlOrMeta+c');
     await expect.poll(() => encodes(page)).toBe(expectedEncodes);
   }
 
