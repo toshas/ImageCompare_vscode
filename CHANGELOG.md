@@ -10,6 +10,14 @@ All notable changes to the ImageCompare extension will be documented in this fil
   share a comparison with more images than the host's file limit (511 files for a Claude artifact).
   A row that fits in one pack is never split, and the page fetches a pack once, at the first image
   it reads from it. Off by default: without the flag nothing changes.
+- **Touch layout: a copy button** to the right of ▦. A tap copies the image on screen as a
+  full-resolution PNG, as Copy Image and `Ctrl`+`C` do. It works on iOS, which refuses a clipboard
+  write begun after the tap. It shows in a single-tuple comparison too.
+- **Touch layout: hold the file name** to see it in full in a tooltip above the bar, until you let go.
+- **Touch layout: pinch the pills** to show more or less of each folder name. A session file's labels
+  always show in full.
+- **Ctrl+wheel on the pills** (or a trackpad pinch) shows more or less of each folder name, in every layout.
+- **A copy shows "Copying…"** until it is done, from the menu, `Ctrl`+`C` or the copy button. When you copy again before an earlier copy is done, the clipboard gets the later image.
 
 ## [0.7.0] - 2026-11-09
 

@@ -108,6 +108,7 @@ Tip: tab titles show the full filename; add this setting to display `session` in
 | Drag a pill | Reorder modalities: move the pill anywhere along the row |
 | `Scroll` | Zoom in/out (over the film strip: scroll the list; over the modality row: scroll it sideways when it overflows) |
 | `Alt+Scroll` | The same, 5× faster — zoom, film strip, or modality row |
+| `Ctrl+Scroll` (modality row) | Show more or less of each folder name; a trackpad pinch does the same |
 | `Drag` | Pan image |
 | Right-click | Menu: **Copy Path** / **Reveal in Explorer** (on the image or a modality pill); **Copy Image** (on the image only); **Hide/Show Modality** (on a pill only) |
 | `Ctrl+C` | Copy the current image to the clipboard (as PNG), when no text is selected |
@@ -211,7 +212,11 @@ a device whose primary pointer is a finger it switches to a touch layout:
 - touch and hold to flip to the previous modality until you lift, as holding `Space` does;
 - pinch to zoom and drag with two fingers to pan; tap the zoom readout to reset;
 - hold a pill until it lifts, then drag it to reorder;
-- **▦** opens the film strip as a full-width picker; tapping a tile jumps there and closes it.
+- pinch the pills to show more or less of each folder name (a session file's labels always show in
+  full);
+- hold the file name to see it in full until you lift;
+- **▦** opens the film strip as a full-width picker; tapping a tile jumps there and closes it;
+- the copy button beside **▦** copies the image on screen.
 
 The Tools panel (crop, delete, PPTX), context menus, pill tooltips and vote circles are off there:
 voting takes a keyboard (`Enter`), and a crop rectangle can only be drawn with a mouse. A desktop,

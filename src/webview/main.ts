@@ -20,8 +20,10 @@ import { closeContextMenu, isContextMenuOpen, openContextMenu } from './contextM
 import { NoticeEvent, buildNotice } from './noticeChannel';
 import { centreOffset, scrollStep, wheelPixels, zoomFactor } from './axisScroll';
 import { ColumnWindow, MIN_TILE_PITCH, columnLeft, columnPoolSize, columnWindow } from './columnWindow';
-import { installPillDrag } from './pillDrag';
-import { installTouchInput } from './touchInput';
+import { installPillDrag, relabelUnder } from './pillDrag';
+import { installHold, installTouchInput } from './touchInput';
+import { DEFAULT_LABEL_LIMIT, pillLabel, pinchedLimit, wheeledLimit } from './pillLabel';
+import { copyCanvasNow, copySequence } from './imageClipboard';
 import { buildSavedView, planRestore } from './viewState';
 import type { DeleteUnit } from '../modePolicy';
 import {
@@ -88,6 +90,7 @@ const statusInfoEl = document.getElementById('status-info')!;
 const modalitySelectorEl = document.getElementById('modality-selector')!;
 const pillTooltipEl = document.getElementById('pill-tooltip')!;
 const copyToastEl = document.getElementById('copy-toast')!;
+const nameTooltipEl = document.getElementById('name-tooltip')!;
 const floatingPanelEl = document.getElementById('floating-panel')!;
 const fpHeaderEl = document.getElementById('fp-header')!;
 const fpCollapseBtn = document.getElementById('fp-collapse-btn')!;
@@ -111,6 +114,7 @@ const helpRowSaveSessionEl = document.getElementById('help-row-savesession')!;
 const helpDeleteTextEl = document.getElementById('help-delete-text')!;
 const closeHelpBtn = document.getElementById('close-help-btn')!;
 const stripBtn = document.getElementById('strip-btn')!;
+const copyBtn = document.getElementById('copy-btn')!;
 const imageLoaderEl = document.getElementById('image-loader')!;
 const emptyNoticeEl = document.getElementById('empty-notice')!;
 const emptyNoticeTitleEl = document.getElementById('empty-notice-title')!;
@@ -190,6 +194,16 @@ function setPptxBusy(busy: boolean): void {
 
 // Session-file labels are user-authored: show them in full, never truncated.
 let labelsExplicit = false;
+// How much of a derived name a pill shows, kept unrounded; a row pinch or Ctrl+wheel changes it for the visit, nothing saves it.
+let labelLimit = DEFAULT_LABEL_LIMIT;
+let pinchLimit0 = DEFAULT_LABEL_LIMIT;
+const longestName = () => Math.max(...model.modalities.map((m) => m.name.length));
+/** Stores the unrounded limit; the row is repainted only when the rounded one changes. */
+function setLabelLimit(next: number): void {
+  const shown = Math.round(labelLimit);
+  labelLimit = next;
+  if (Math.round(next) !== shown) updateModalitySelector();
+}
 
 // What this host can serve. Capability, never identity: no branch here asks whether it is VS Code (docs/standalone.md: affordances-rendered-by-the-webview).
 let capabilities: HostCapabilities = NO_HOST_CAPABILITIES;
@@ -271,6 +285,11 @@ function setupEventListeners() {
       modalitySelectorEl.scrollLeft = scrolled;
       scrollCarouselToCurrentColumn();
     },
+    // Only the touch layout pinches the row (docs/pointer-input.md: row-pinch-never-reorders).
+    ...(touchUi ? {
+      onPinchStart: () => { pinchLimit0 = labelLimit; },
+      onPinch: (scale: number) => setLabelLimit(pinchedLimit(pinchLimit0, scale, longestName())),
+    } : {}),
   });
 
   // A discarded page gets no unload event, so a hide is the last chance to write (docs/standalone.md, "The view survives a reload").
@@ -1827,8 +1846,8 @@ function hidePillTooltip(): void {
 }
 
 let copyToastTimer: number | undefined;
-function showCopyToast(text: string): void {
-  renderToast(text, 'info', undefined);
+function showCopyToast(text: string, untilReplaced = false): void {
+  renderToast(text, 'info', undefined, untilReplaced);
 }
 
 /** A host event, worded and capability-gated by the shared channel — never by the caller (docs/standalone.md: affordances-rendered-by-the-webview). */
@@ -1837,7 +1856,7 @@ function showNotice(event: NoticeEvent): void {
   renderToast(notice.text, notice.tone, notice.action);
 }
 
-function renderToast(text: string, tone: 'info' | 'error', action: { label: string; path: string } | undefined): void {
+function renderToast(text: string, tone: 'info' | 'error', action: { label: string; path: string } | undefined, untilReplaced = false): void {
   copyToastEl.textContent = text;
   copyToastEl.classList.toggle('error', tone === 'error');
   copyToastEl.classList.toggle('has-action', !!action);
@@ -1854,7 +1873,7 @@ function renderToast(text: string, tone: 'info' | 'error', action: { label: stri
   copyToastEl.classList.add('visible');
   if (copyToastTimer !== undefined) clearTimeout(copyToastTimer);
   // An offered action needs long enough to be clicked; a bare toast does not.
-  copyToastTimer = setTimeout(hideToast, action ? 8000 : 1400) as unknown as number;
+  copyToastTimer = untilReplaced ? undefined : (setTimeout(hideToast, action ? 8000 : 1400) as unknown as number);
 }
 
 /** `has-action` goes with `visible`: a faded toast that kept it stayed a transparent click-eater over the viewer. */
@@ -1868,12 +1887,6 @@ function applyCapabilitiesToHelp(): void {
   (helpRowSaveSessionEl as HTMLElement).hidden = !capabilities.saveSessionAs;
 }
 
-// Truncates auto-derived directory names, which would otherwise blow out the status bar.
-function pillLabel(name: string): string {
-  if (labelsExplicit || name.length <= 20) return name;
-  return name.slice(0, 19) + '\u2026';
-}
-
 function buildModalitySelector() {
   // The hovered pill is about to be destroyed, and a removed element never gets mouseleave.
   hidePillTooltip();
@@ -1885,7 +1898,7 @@ function buildModalitySelector() {
     const btn = document.createElement('button');
     const record = modalityAt(model, displayIdx)!;
     btn.className = 'modality-btn';
-    btn.textContent = pillLabel(record.name);
+    btn.textContent = pillLabel(record.name, labelLimit, labelsExplicit); // (docs/pointer-input.md: session-labels-shown-in-full)
     btn.style.background = record.color;
     btn.dataset.displayIndex = String(displayIdx);
 
@@ -1985,7 +1998,7 @@ function updateModalitySelector() {
     }
 
     // Written only when it changed: replacing the text node on every render repainted the pill mid-transition, which is what read as flicker (docs/loading-architecture.md: selection-centres-on-navigation).
-    const truncName = pillLabel(modalityAt(model, displayIdx)!.name);
+    const truncName = pillLabel(modalityAt(model, displayIdx)!.name, labelLimit, labelsExplicit); // (docs/pointer-input.md: session-labels-shown-in-full)
     const label = votingEnabled && winCounts[displayIdx] > 0 ? `${truncName} (${winCounts[displayIdx]})` : truncName;
     if (btn.textContent !== label) btn.textContent = label;
   });
@@ -2188,11 +2201,24 @@ function swapWithPrevious() {
   centreOnCurrentModality();
 }
 
-/** The touch layout: its class, the ▦ strip and the gestures, each mapped onto an action a key already takes (docs/pointer-input.md: gestures-load-nothing). */
+/** The file name in full, above the bar, centred on the name and kept inside the viewport. */
+function showNameTooltip(): void {
+  nameTooltipEl.textContent = statusNameEl.textContent ?? '';
+  // Measured at the origin, so the last position cannot narrow or wrap it.
+  nameTooltipEl.style.left = nameTooltipEl.style.top = '0px';
+  nameTooltipEl.classList.add('visible');
+  const bar = infoEl.getBoundingClientRect(), name = statusNameEl.getBoundingClientRect(), tip = nameTooltipEl.getBoundingClientRect();
+  nameTooltipEl.style.left = `${Math.max(4, Math.min(window.innerWidth - tip.width - 4, name.left + name.width / 2 - tip.width / 2))}px`;
+  nameTooltipEl.style.top = `${Math.max(4, bar.top - tip.height - 6)}px`;
+}
+
+/** The touch layout: its class, the ▦ strip and the gestures; an image or strip gesture calls the action its key calls, and the file-name hold changes only what the bar shows (docs/pointer-input.md: gestures-load-nothing). */
 function setupTouch(): void {
   document.body.classList.add('touch-ui');
   viewerEl.classList.toggle('strip-closed', stripClosed);
   stripBtn.addEventListener('click', toggleStrip);
+  copyBtn.addEventListener('click', copyImageInsideTap);
+  installHold(statusNameEl, showNameTooltip, () => nameTooltipEl.classList.remove('visible'));
   window.addEventListener('resize', () => { if (!stripClosed) fitStripToViewer(); });
   // A tile tap navigates first (the strip's own listener), then the picker gets out of the way.
   viewerEl.addEventListener('click', (e) => {
@@ -2427,48 +2453,80 @@ function handleMouseUp(e: MouseEvent) {
   viewerEl.classList.remove('dragging');
 }
 
-// Image copy must happen webview-side: vscode.env.clipboard is text-only, and the native webview menu cannot serialize a data-URL <img>.
-function copyCurrentImage(): void {
+/** The image on screen at full resolution on a canvas, or null (with the toast) when there is none. */
+function currentImageCanvas(): HTMLCanvasElement | null {
   const currentImage = images[currentModalityIndex];
   if (!currentImage || (currentImage as any).missing) {
     showCopyToast('No image to copy');
-    return;
+    return null;
   }
   const { img, width, height } = currentImage;
   const c = document.createElement('canvas');
   c.width = width;
   c.height = height;
   c.getContext('2d')!.drawImage(img, 0, 0);
+  return c;
+}
+
+// Image copy must happen webview-side: vscode.env.clipboard is text-only, and the native webview menu cannot serialize a data-URL <img>.
+function copyCurrentImage(): void {
+  const c = currentImageCanvas();
+  if (!c) return;
+  const copy = startCopy();
   // PNG is the only image type Chromium's async clipboard accepts.
   c.toBlob((blob) => {
     if (!blob) {
-      showCopyToast('Copy failed');
+      copy.settle(false);
       return;
     }
-    writeImageToClipboard(blob);
+    writeImageToClipboard(blob, copy);
   }, 'image/png');
 }
 
-// Deferred-until-focus clipboard write; latest copy wins — see docs/testing.md "Findings", copy-image staleness.
-let pendingCopyBlob: Blob | null = null;
-function writeImageToClipboard(blob: Blob): void {
+type CopyRun = { isCurrent: () => boolean; settle: (ok: boolean) => void };
+const nextCopy = copySequence();
+/** Shows "Copying…" until the copy settles; a run superseded by a newer copy settles silently (docs/pointer-input.md: latest-copy-wins). */
+function startCopy(): CopyRun {
+  const isCurrent = nextCopy();
+  showCopyToast('Copying…', true);
+  return { isCurrent, settle: (ok) => { if (isCurrent()) showCopyToast(ok ? 'Image copied' : 'Copy failed'); } };
+}
+
+// Deferred-until-focus clipboard write; a superseded blob is never written (docs/pointer-input.md: latest-copy-wins).
+let pendingCopy: { blob: Blob; copy: CopyRun } | null = null;
+function writeImageToClipboard(blob: Blob, copy: CopyRun): void {
+  if (!copy.isCurrent()) return;
   // Chromium rejects clipboard.write from an unfocused document (the context-menu path), keeping stale content.
   if (!document.hasFocus()) {
-    if (pendingCopyBlob === null) window.addEventListener('focus', flushPendingCopy, { once: true });
-    pendingCopyBlob = blob;
+    if (pendingCopy === null) window.addEventListener('focus', flushPendingCopy, { once: true });
+    pendingCopy = { blob, copy };
     return;
   }
-  pendingCopyBlob = null;
+  pendingCopy = null;
   navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(
-    () => showCopyToast('Image copied'),
-    () => showCopyToast('Copy failed')
+    () => copy.settle(true),
+    () => copy.settle(false)
   );
 }
 
+// The touch copy button: no focus deferral and no wait for the encode, since WebKit refuses a write begun after the tap (docs/pointer-input.md: copy-writes-inside-the-tap).
+function copyImageInsideTap(): void {
+  const c = currentImageCanvas();
+  if (!c) return;
+  const copy = startCopy();
+  const failed = () => copy.settle(false);
+  try {
+    // The PNG promise rejects if a newer copy started before its encode ended (docs/pointer-input.md: latest-copy-wins).
+    copyCanvasNow(c, navigator.clipboard, ClipboardItem, copy.isCurrent).then(() => copy.settle(true), failed);
+  } catch {
+    failed();
+  }
+}
+
 function flushPendingCopy(): void {
-  const blob = pendingCopyBlob;
-  pendingCopyBlob = null;
-  if (blob) writeImageToClipboard(blob);
+  const pending = pendingCopy;
+  pendingCopy = null;
+  if (pending) writeImageToClipboard(pending.blob, pending.copy);
 }
 
 function handleCopyEvent(e: ClipboardEvent) {
@@ -2513,8 +2571,14 @@ function queueCarouselWheel(delta: number): void {
   });
 }
 
-/** Wheel over the pill strip scrolls it, but only while it actually overflows — otherwise it would swallow a scroll meant for something else. */
+/** Ctrl+wheel (a trackpad pinch too) over the pill strip resizes the names under the pointer, overflow or not, so the page never zooms here (docs/pointer-input.md, "How much of a name a pill shows"); a plain wheel scrolls the strip only while it overflows, so it never swallows a scroll meant for something else. */
 function handlePillWheel(e: WheelEvent) {
+  if (e.ctrlKey) {
+    e.preventDefault();
+    const px = wheelPixels(e.deltaY, e.deltaMode, modalitySelectorEl.clientHeight, modalitySelectorEl.clientWidth);
+    relabelUnder(modalitySelectorEl, e.clientX, () => setLabelLimit(wheeledLimit(labelLimit, px, longestName())));
+    return;
+  }
   if (modalitySelectorEl.scrollWidth <= modalitySelectorEl.clientWidth) return;
   e.preventDefault();
   const raw = e.deltaX !== 0 ? e.deltaX : e.deltaY;

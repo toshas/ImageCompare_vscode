@@ -345,7 +345,7 @@ body {
 #modality-selector.pill-reordering { cursor: grabbing; }
 
 /* Native title= tooltips drop on re-render and never reappear without leaving the pill, so pills use this instead. */
-#pill-tooltip {
+#pill-tooltip, #name-tooltip {
   position: fixed;
   z-index: 200;
   display: none;
@@ -363,7 +363,7 @@ body {
   pointer-events: none;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
-#pill-tooltip.visible { display: block; }
+#pill-tooltip.visible, #name-tooltip.visible { display: block; }
 #copy-toast {
   position: fixed;
   bottom: 24px;
@@ -712,6 +712,9 @@ body {
 /* The ▦ box exists only with a strip, keyed on the class main.ts sets beside #carousel.active, not on the :has pseudo-class, which Safari < 15.4 and Firefox < 121 lack; hidden, it takes no width and no #info gap. */
 #reorder-buttons, .touch-only { display: none; }
 body.touch-ui #viewer.has-carousel ~ #info #reorder-buttons { display: flex; }
+/* The copy button needs no strip: it shows in every touch comparison, a single-tuple one included. */
+#copy-btn { display: none; }
+body.touch-ui #copy-btn { display: flex; }
 body.touch-ui .touch-only { display: revert; }
 body.touch-ui #help-modal tr:not(.touch-only), body.touch-ui #help-modal h3:not(.touch-only) { display: none; }
 body.touch-ui #floating-panel, body.touch-ui #carousel-resize, body.touch-ui .winner-circle, body.touch-ui #pill-tooltip { display: none !important; }
@@ -722,6 +725,7 @@ body.touch-ui #carousel { background: var(--vscode-editor-background, #1e1e1e); 
 body.touch-ui #viewer, body.touch-ui #carousel, body.touch-ui #carousel-hscroll { touch-action: none; }
 body.touch-ui #info { gap: 8px; padding: 6px 8px; }
 body.touch-ui .reorder-btn, body.touch-ui #help-btn { width: 40px; height: 40px; font-size: 18px; }
+body.touch-ui #status-name { touch-action: none; }
 body.touch-ui .modality-btn { padding: 9px 12px; font-size: 14px; }
 body.touch-ui #status-info { padding: 10px 4px; cursor: pointer; }
 #viewer.strip-closed #carousel, #viewer.strip-closed #carousel-resize { display: none !important; }
@@ -771,12 +775,14 @@ export const WEBVIEW_BODY = `  <div id="loading">Loading images...</div>
     <div id="reorder-buttons">
       <button id="strip-btn" class="reorder-btn" title="Show or hide the film strip"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M0 0h4v4H0zM6 0h4v4H6zM12 0h4v4h-4zM0 6h4v4H0zM6 6h4v4H6zM12 6h4v4h-4zM0 12h4v4H0zM6 12h4v4H6zM12 12h4v4h-4z"/></svg></button>
     </div>
+    <button id="copy-btn" class="reorder-btn" title="Copy the image on screen"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.25" y="5.25" width="9.5" height="9.5" rx="1.5"/><path d="M10.75 3.25v-0.5a1.5 1.5 0 0 0-1.5-1.5h-6.5a1.5 1.5 0 0 0-1.5 1.5v6.5a1.5 1.5 0 0 0 1.5 1.5h0.5"/></svg></button>
     <div id="modality-selector"></div>
     <span id="status"><span id="status-name">Loading...</span></span>
     <span id="status-info"></span>
     <button id="help-btn" title="Keyboard shortcuts">?</button>
   </div>
   <div id="pill-tooltip"></div>
+  <div id="name-tooltip"></div>
   <div id="copy-toast"></div>
   <div id="context-menu"></div>
 
@@ -793,6 +799,9 @@ export const WEBVIEW_BODY = `  <div id="loading">Loading images...</div>
         <tr class="touch-only"><td>Two-finger drag</td><td>Pan</td></tr>
         <tr class="touch-only"><td>\u25a6</td><td>Show or hide the film strip; drag it to scroll, tap a tile to go there</td></tr>
         <tr class="touch-only"><td>Zoom readout</td><td>Reset zoom</td></tr>
+        <tr class="touch-only"><td>Copy button</td><td>Copy the image on screen</td></tr>
+        <tr class="touch-only"><td>Hold the file name</td><td>Show the whole name until you let go</td></tr>
+        <tr class="touch-only"><td>Pinch the pills</td><td>Show more or less of each folder name</td></tr>
         <tr><td>\u2190 \u2192</td><td>Switch modality (skips hidden)</td></tr>
         <tr><td>\u2191 \u2193</td><td>Previous/next tuple</td></tr>
         <tr><td>Space</td><td>Flip to previous modality (hold)</td></tr>
@@ -804,6 +813,7 @@ export const WEBVIEW_BODY = `  <div id="loading">Loading images...</div>
         <tr><td>Shift+Scroll</td><td>On the film strip: scroll the film strip sideways</td></tr>
         <tr><td>Scroll (pills)</td><td>On the modality row: scroll it sideways when it overflows</td></tr>
         <tr><td>Alt+Scroll</td><td>Anywhere above: 5\u00d7 faster</td></tr>
+        <tr><td>Ctrl+Scroll (pills)</td><td>On the modality row: show more or less of each folder name</td></tr>
         <tr><td>Drag</td><td>Pan image</td></tr>
         <tr><td>Click</td><td>Film-strip tile: go to it; its corner circle: toggle winner</td></tr>
         <tr id="help-row-contextmenu"><td>Right-click</td><td>On the image or a pill: <span id="help-contextmenu-items"></span></td></tr>

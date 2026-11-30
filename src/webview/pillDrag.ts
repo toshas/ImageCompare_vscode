@@ -6,6 +6,10 @@ export interface PillDragActions {
   onStart(): void;
   /** The pill at display `from` now belongs at display `to` (never equal). */
   onDrop(from: number, to: number): void;
+  /** Two fingers went down on the row; without these the row does not pinch. */
+  onPinchStart?(): void;
+  /** `scale` is the finger distance over the distance at onPinchStart; the row keeps the pill under the midpoint there. */
+  onPinch?(scale: number): void;
 }
 
 const MOUSE_START_PX = 5;
@@ -17,6 +21,7 @@ const FLING_DECAY = 0.995; // per ms
 const LIFT_SCALE = 1.08;
 const LIFT = `scale(${LIFT_SCALE})`;
 
+type Pinch = { a: number; b: number; d0: number };
 type Press = { id: number; pill: HTMLElement | null; x0: number; y0: number; touch: boolean; pen: boolean; timer: number; panning: boolean; lastX: number; lastT: number; v: number };
 type Drag = {
   id: number; touch: boolean; pill: HTMLElement; pills: HTMLElement[]; from: number; to: number;
@@ -34,12 +39,30 @@ function restingSpan(el: HTMLElement): { left: number; width: number } {
   return { left: r.left - m.e - ox * (1 - m.a), width: r.width / m.a };
 }
 
+/** Runs `relabel`, then scrolls the row so the pill nearest client `x` is back under it. */
+export function relabelUnder(rowEl: HTMLElement, x: number, relabel: () => void): void {
+  let anchor: HTMLElement | null = null, gap = Infinity;
+  for (const el of Array.from(rowEl.querySelectorAll<HTMLElement>('.modality-btn'))) {
+    const r = el.getBoundingClientRect();
+    const off = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+    if (off < gap) { anchor = el; gap = off; }
+  }
+  const r0 = anchor?.getBoundingClientRect();
+  relabel();
+  if (anchor && r0 && r0.width > 0) {
+    const r1 = anchor.getBoundingClientRect();
+    rowEl.scrollLeft += r1.left + ((x - r0.left) / r0.width) * r1.width - x;
+  }
+}
+
 /** Installs the row's pointer gestures; the row is rebuilt only by `onDrop`, never here. */
 export function installPillDrag(rowEl: HTMLElement, actions: PillDragActions): void {
   let press: Press | null = null;
   let drag: Drag | null = null;
   let swallowClick = false;
   let fling = 0;
+  let pinch: Pinch | null = null;
+  const fingers = new Map<number, { x: number; y: number }>();
 
   const stopFling = () => { if (fling) cancelAnimationFrame(fling); fling = 0; };
   const startFling = (v: number) => {
@@ -141,11 +164,32 @@ export function installPillDrag(rowEl: HTMLElement, actions: PillDragActions): v
     for (const el of Array.from(rowEl.querySelectorAll<HTMLElement>('.modality-btn'))) { el.style.transition = ''; el.style.transform = ''; }
   };
 
+  const spread = (pz: Pinch) => {
+    const a = fingers.get(pz.a)!, b = fingers.get(pz.b)!;
+    return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2 };
+  };
+  const pinchMove = (pz: Pinch) => {
+    const { d, x } = spread(pz);
+    relabelUnder(rowEl, x, () => actions.onPinch!(d / pz.d0));
+  };
+
   rowEl.addEventListener('pointerdown', (e) => {
-    if (drag || e.button !== 0) return;
+    // A lifted pill ignores a second finger and the drag goes on; a pinch ignores a third (docs/pointer-input.md: row-pinch-never-reorders).
+    if (drag || pinch || e.button !== 0) return;
     stopFling();
     const pill = (e.target as HTMLElement).closest?.('.modality-btn') as HTMLElement | null;
     const touch = e.pointerType === 'touch';
+    if (touch) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // A second finger before the lift ends the press, hold and pan alike, and pinches; nothing it does lifts, moves or selects a pill (docs/pointer-input.md: row-pinch-never-reorders).
+    if (touch && press?.touch && actions.onPinch) {
+      clearTimeout(press.timer);
+      pinch = { a: press.id, b: e.pointerId, d0: 0 };
+      pinch.d0 = spread(pinch).d;
+      press = null;
+      for (const id of [pinch.a, pinch.b]) { try { rowEl.setPointerCapture(id); } catch { /* the pointer may already be gone */ } }
+      actions.onPinchStart?.();
+      return;
+    }
     if (!pill && !touch) return;
     const p: Press = { id: e.pointerId, pill, x0: e.clientX, y0: e.clientY, touch, pen: e.pointerType === 'pen', timer: 0, panning: false, lastX: e.clientX, lastT: e.timeStamp, v: 0 };
     if (touch && pill) p.timer = window.setTimeout(() => { if (press === p) begin(p, pill, p.x0); }, HOLD_MS);
@@ -153,6 +197,9 @@ export function installPillDrag(rowEl: HTMLElement, actions: PillDragActions): v
   });
 
   rowEl.addEventListener('pointermove', (e) => {
+    const f = fingers.get(e.pointerId);
+    if (f) { f.x = e.clientX; f.y = e.clientY; }
+    if (pinch && (e.pointerId === pinch.a || e.pointerId === pinch.b)) { pinchMove(pinch); return; }
     if (drag && e.pointerId === drag.id) { drag.clientX = e.clientX; update(); return; }
     const p = press;
     if (!p || e.pointerId !== p.id) return;
@@ -175,6 +222,9 @@ export function installPillDrag(rowEl: HTMLElement, actions: PillDragActions): v
 
   // A drag or a pan ends here; only an untouched tap clicks, and for a finger or a pen the row clicks it itself (docs/pointer-input.md: drag-is-not-a-click, row-owns-touch).
   const release = (e: PointerEvent, commit: boolean) => {
+    fingers.delete(e.pointerId);
+    // One finger up ends the pinch; the other then pans, taps and lifts nothing, as no press is left for it.
+    if (pinch && (e.pointerId === pinch.a || e.pointerId === pinch.b)) pinch = null;
     const p = press;
     if (p && e.pointerId === p.id) {
       clearTimeout(p.timer);

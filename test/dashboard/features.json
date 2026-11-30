@@ -1096,7 +1096,7 @@
             },
             {
               "suite": "webview",
-              "match": "a single-tuple comparison (no ▦) has nothing before the pill row either"
+              "match": "a single-tuple comparison (no ▦) has only the copy button before the pill row"
             },
             {
               "suite": "webview",
@@ -1135,12 +1135,112 @@
               "match": "help shows the touch rows and hides the keyboard rows"
             }
           ]
+        },
+        {
+          "id": "touch-copy-button",
+          "name": "The copy button copies the image on screen",
+          "tests": [
+            {
+              "suite": "webview",
+              "match": "the copy button writes inside the tap"
+            },
+            {
+              "suite": "webview",
+              "match": "the copy button shows in a single-tuple comparison"
+            },
+            {
+              "suite": "unit",
+              "match": "writes before returning, while the encode is still running"
+            }
+          ]
+        },
+        {
+          "id": "touch-status-hold-tooltip",
+          "name": "Holding the file name shows it in full until the finger lifts",
+          "tests": [
+            {
+              "suite": "webview",
+              "match": "holding the file name shows it in full above the bar"
+            }
+          ]
+        },
+        {
+          "id": "touch-pill-pinch",
+          "name": "Pinching the pill row shows more or less of each derived name",
+          "tests": [
+            {
+              "suite": "webview",
+              "match": "pinching the pill row shows more or less of each derived name"
+            },
+            {
+              "suite": "webview",
+              "match": "a session file's labels stay in full through a pinch"
+            },
+            {
+              "suite": "webview",
+              "match": "a second finger while a pill is lifted is ignored"
+            },
+            {
+              "suite": "unit",
+              "match": "a session label shows in full at any limit"
+            },
+            {
+              "suite": "unit",
+              "match": "the pinch stops at 6 characters below"
+            },
+            {
+              "suite": "unit",
+              "match": "a second finger before the lift pinches"
+            },
+            {
+              "suite": "unit",
+              "match": "once one finger lifts the pinch is over"
+            },
+            {
+              "suite": "unit",
+              "match": "after both pinch fingers lift, the row is free again"
+            }
+          ]
         }
       ]
     },
     {
       "area": "Viewer / status bar",
       "features": [
+        {
+          "id": "pill-names-ctrl-wheel",
+          "name": "Ctrl+wheel (or a trackpad pinch) on the pill row shows more or less of each derived name",
+          "tests": [
+            {
+              "suite": "webview",
+              "match": "Ctrl+wheel up shows more of each derived name and keeps the pill under the pointer"
+            },
+            {
+              "suite": "webview",
+              "match": "Ctrl+wheel is default-prevented on a row that does not overflow"
+            },
+            {
+              "suite": "webview",
+              "match": "a plain wheel still scrolls an overflowing row and changes no label"
+            },
+            {
+              "suite": "webview",
+              "match": "Ctrl+wheel up shows more of each derived name there too"
+            },
+            {
+              "suite": "unit",
+              "match": "a Ctrl+wheel step multiplies the limit by 1.15 per 100 px"
+            },
+            {
+              "suite": "unit",
+              "match": "a Ctrl+wheel step stops at 6 below and at the longest name above"
+            },
+            {
+              "suite": "unit",
+              "match": "small Ctrl+wheel steps add up off a bound"
+            }
+          ]
+        },
         {
           "id": "view-init",
           "name": "Viewer activates on init",
@@ -1262,6 +1362,40 @@
             {
               "suite": "webview",
               "match": "help table lists mode-dependent and mouse inputs"
+            }
+          ]
+        },
+        {
+          "id": "copy-progress-latest-wins",
+          "name": "A copy shows Copying… until it settles, and the latest copy wins the toast and the clipboard",
+          "tests": [
+            {
+              "suite": "unit",
+              "match": "the latest copy wins (imageClipboard.ts, real code)"
+            },
+            {
+              "suite": "webview",
+              "match": "a tap shows Copying… past the 1.4 s hide"
+            },
+            {
+              "suite": "webview",
+              "match": "overlap, the later copy settling first"
+            },
+            {
+              "suite": "webview",
+              "match": "overlap, the earlier copy settling first"
+            },
+            {
+              "suite": "webview",
+              "match": "Copy Image and Ctrl+C show Copying… first"
+            },
+            {
+              "suite": "webview",
+              "match": "overlap across triggers"
+            },
+            {
+              "suite": "webview",
+              "match": "a pending unfocused blob is never written"
             }
           ]
         },
@@ -1445,7 +1579,7 @@
             },
             {
               "suite": "webview",
-              "match": "a single-tuple comparison (no ▦) has nothing before the pill row either"
+              "match": "a single-tuple comparison (no ▦) has only the copy button before the pill row"
             }
           ]
         },

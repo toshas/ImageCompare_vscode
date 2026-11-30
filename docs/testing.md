@@ -122,6 +122,9 @@ The Vitest and Playwright configs live next to their tests (invoked via `--confi
 | `columnWindow` | real source | The column axis's virtualization arithmetic: a pool bounded by the viewport rather than the modality count (and capped by the columns that exist), sized from the narrowest possible tile so a resize never remaps the ring, the visible range with its overscan and both clamps, and where a column sits given the row's padding — all against hand-computed geometry for the 265 x 136 field grid |
 | `axisScroll` | real source | The one rule every scrollable axis obeys: centring computed from hand-derived geometry, clamping at both ends and on a short axis, the pitch snap that makes consecutive items differ by exactly one pitch, and Alt — multiplying a linear scroll but *compounding* the zoom step (`1.03**5`, not `1 + 0.03*5`), which is the arithmetic that keeps "faster" meaning the same on every axis |
 | `pillReorder` | real source | What a pill move does, against hand-written permutations: the moved one lands at `to` and the pills between close up by one in both directions (not a swap — the shape that moves the current and the Space-peek modality to another pill), an index strictly between `from` and `to` following its pill; the drop slot's binary search passing a neighbour only strictly beyond its midpoint, clamping beyond either end, from either end slot, over uneven widths; and each other pill's slide sign and range while one is lifted |
+| `pillLabel` | real source | The pill's label limit, against hand-written strings. A derived name starts at 20 characters: 19 and an ellipsis over it. A pinch scales the limit by the spread ratio, and a Ctrl+wheel step by 1.15 per 100 px; wheel up shows more. Both are unrounded and bounded from 6 up to the longest name, so small steps add up off a bound. The label shows the limit rounded. A session label shows in full at every limit (`session-labels-shown-in-full`) |
+| `pillDragPinch` | real source | The pill row's second-finger rules, on the real `installPillDrag` over a fake row and fake timers: a second finger before the lift pinches and nothing lifts, moves or is clicked; after one finger lifts the other does nothing, and after both lift the next tap clicks its pill; a lifted pill ignores a second finger and drops where it was dragged (`row-pinch-never-reorders`) |
+| `imageClipboard` | real source | The touch copy's order: the clipboard write starts before `copyCanvasNow` returns, while the encode still runs, with the PNG as a promise that resolves to the encoded blob or rejects on a failed encode (`copy-writes-inside-the-tap`). Which copy is the latest: a copy is current only until the next one starts, and a copy superseded during its encode rejects its PNG instead of resolving to it (`latest-copy-wins`) |
 | `comparisonModel` | real source | The webview's comparison model, every operation after init on a permuted order (shown C A D B), against hand-worked arrays: init's palette fallback; tuple add and remove shifting votes; an insert keeping the arrangement and shifting display indices only at its point; a removal keeping the arrangement and carrying display indices through the previous order; a move changing only the order while votes stay original and the selection follows `movedIndex`; vote set, clear and reset; hidden toggled in insertion order; no operation mutating its input |
 | `viewState` | real source | A published page's saved view, against hand-worked listings: names saved, never indices; a saved order applied by name onto a listing whose original order differs, a gone name skipped, an unseen modality appended in listing order, a gone tuple or modality left at its default (the first tuple, the first visible modality), zoom clamped to 0.1-50, non-finite numbers ignored, and any malformed save restoring every default without throwing |
 | `tupleLoadPlan` | real source | The webview's arrival policy: arrival requests only the on-screen modality, sibling order by display distance (rearranged order, hidden pills skipped as targets *and* steps, forward-first ties), cached slots dropped, nearest-two-vs-tail split |
@@ -463,7 +466,8 @@ fixed.
   - a wheel burst reaching the same offset in **one** apply rather than eight.
 
   `test/webview/pill-bar.spec.ts` adds the bar's lead and the end pills' paint: nothing in `#info`
-  before the pill row (no empty ▦ box, no gap) on desktop and in a single-tuple touch layout. A
+  before the pill row (no empty ▦ box, no gap) on desktop, and in a single-tuple touch layout only
+  the copy button and one gap. A
   hovered, current end pill over 200 px wide, whose 5% scale alone outgrows the row's padding,
   paints inside the row's clip at either scroll end, a sole pill of that width included. Each was
   watched failing against the pre-fix bundle. The apply-count test is why the burst test asserts a
@@ -475,19 +479,49 @@ fixed.
   showed the seventh, the digit-jump/pill-click one, passing **vacuously**: a wrapped row, whose
   `scrollLeft` is pinned at 0, trivially contains the active pill. It now also asserts the strip
   *moved*, away from an extreme the selection is not at, and fails pre-change too.
-- **Pill drag and the touch layout, by mutation.** Everything in `webview/pillDrag.ts`,
-  `webview/touchInput.ts` and the `touch-ui` half of `webview/main.ts` and `webviewShell.ts`
-  (`docs/pointer-input.md`) is DOM and pointer wiring, outside the Vitest-only harness. That
-  includes the drag's thresholds, the one commit and the transform-only lift on a 40-pill row, the
-  lift's clamp, the drop midpoints and the slide distance under fractional pill widths, a press
-  during a landed pill's glide, the row owning its touches, only the row's capture ending a drag,
-  the gate on `(pointer: coarse)`, the hover look gated on `(hover: hover)`, every image and strip
-  gesture, the suppressed menus and desktop chrome, the help rows, the ▦ icon's painted shapes
-  centred in its button, the centre-cropped tile. What stands in: `test/webview/pill-drag.spec.ts`,
-  `test/webview/touch-layout.spec.ts` and `test/webview/pill-bar.spec.ts`, every spec watched
-  failing against a deliberate break of its own rule. The permutation, the drop slot and the
-  per-pill shift ARE mutation-covered, in `test/unit/pillReorder.test.ts`. Limits, stated
-  rather than hidden:
+- **Pill drag and the touch layout, by mutation.** The DOM and pointer wiring outside the
+  Vitest-only harness (`docs/pointer-input.md`):
+  - all of `webview/pillDrag.ts` except its row-pinch rules (`pillDragPinch.test.ts`, below);
+  - `webview/touchInput.ts`;
+  - the `touch-ui` half of `webview/main.ts` and `webviewShell.ts`;
+  - the row's Ctrl+wheel in `webview/main.ts`;
+  - the copy's "Copying…" toast and its supersede wiring in `webview/main.ts`, for all three triggers.
+
+  That includes:
+  - the drag's thresholds;
+  - the one commit and the transform-only lift on a 40-pill row;
+  - the lift's clamp;
+  - the drop midpoints and the slide distance under fractional pill widths;
+  - a press during a landed pill's glide;
+  - the row owning its touches;
+  - only the row's capture ending a drag;
+  - the gate on `(pointer: coarse)`;
+  - the hover look gated on `(hover: hover)`;
+  - every image and strip gesture;
+  - the suppressed menus and desktop chrome;
+  - the help rows;
+  - the ▦ icon's painted shapes centred in its button;
+  - the centre-cropped tile;
+  - the copy button's wiring and its place in the bar;
+  - the file-name hold tooltip;
+  - the pinch's relabel and its midpoint anchor;
+  - the Ctrl+wheel: its relabel, pointer anchor, `preventDefault` on a row that does not overflow,
+    and `ctrlKey`-only gate.
+
+  What stands in: `test/webview/pill-drag.spec.ts`, `test/webview/touch-layout.spec.ts`,
+  `test/webview/pill-bar.spec.ts`, `test/webview/pill-label-wheel.spec.ts` and
+  `test/webview/copy-progress.spec.ts` (the PNG encode held on a gate per copy). Every spec was
+  watched failing against a deliberate break of its own rule. These ARE mutation-covered, in
+  `test/unit/`:
+  - `pillReorder.test.ts`: the permutation, the drop slot and the per-pill shift.
+  - `pillDragPinch.test.ts`: the row pinch's second-finger rules.
+  - `pillLabel.test.ts`: the label limit, and the Ctrl+wheel step's direction and unrounded bounds.
+  - `imageClipboard.test.ts`: the copy's write order, and which copy is the latest.
+
+  Limits, stated rather than hidden:
+  - No layer runs WebKit, the one engine that refuses a clipboard write begun after the tap. The
+    specs stub `navigator.clipboard` and `ClipboardItem`, and check only that the write starts
+    inside the click handler with the PNG as a promise. A manual check shows that iOS accepts it.
   - Touch emulation fires no implicit-capture events and no Chrome long-press cancel. The
     `lostpointercapture` a real Android WebView sends is dispatched by hand, and the `touchstart`
     cancel is pinned only by its `defaultPrevented` (the emulated drags pass without it).
@@ -936,7 +970,8 @@ fixed.
   from an unfocused document, so the write was dropped (a 1.4s "Copy failed" toast the only trace)
   and the clipboard retained the earlier image. Fixed in `webview/main.ts` (`writeImageToClipboard`):
   an unfocused write is deferred until the window refocuses, with the frame captured at copy time and
-  latest-copy-wins; guarded by `test/webview/copy-image.spec.ts` (real clipboard read-back, dims-keyed).
+  the latest copy winning (docs/pointer-input.md: latest-copy-wins); guarded by
+  `test/webview/copy-image.spec.ts` (real clipboard read-back, dims-keyed).
 - **PPTX button: no feedback, unbounded re-clicks, no-votes no-op** *(fixed)* — the webview never
   handled `pptxComplete`/`pptxError`, so nothing blocked re-clicks (each spawning another full
   export re-reading every image through the work pool) and a click with zero votes silently did
@@ -1444,6 +1479,17 @@ fixed.
   Every post now goes through one guarded function, pinned by `test/unit/releasedStatePosts.test.ts`
   (`docs/session-files.md: released-state-never-posts`).
 
+- **A unit test passed on local Node 24 and failed on CI's Node 20** *(fixed)* —
+  `test/unit/pillDragPinch.test.ts` runs the real `webview/pillDrag.ts`, whose touch lift calls
+  `navigator.vibrate`. Node has a global `navigator` only from version 21, so the missing stub was
+  hidden locally and only CI caught it. A unit test that runs a webview module stubs every browser
+  global the module reads. Run the unit suite once on the CI's Node version before a push.
+
+- **A copy spec passed on Linux and Windows and failed on macOS** *(fixed)* —
+  `test/webview/copy-progress.spec.ts` pressed `Control+c`. On macOS the copy shortcut is Cmd+C, so
+  no `copy` event fired and no copy started. A key press that stands for a platform shortcut uses
+  Playwright's `ControlOrMeta`. Only the CI matrix runs macOS.
+
 ## The generated-output rule
 
 **A generator writes only into a directory `.gitignore` already covers — and it writes.** Not a style
@@ -1537,6 +1583,15 @@ run in the integration layer; placeholders and webview interactions run in the P
       order.
    2. Run "Developer: Reload Window". The view comes back.
    3. Close the tab and reopen the file. It starts at the first row.
+8. On a real phone (iOS and Android, if both are at hand), open a published comparison:
+   1. Tap the copy button on a large image. "Copying…" shows at once and turns into "Image copied".
+      Paste into a chat or a note. The image on screen must arrive.
+   2. Hold the file name. The whole name shows above the bar until you let go.
+   3. Pinch the pills. Each folder name grows and shrinks with the fingers.
+   4. On a laptop trackpad, pinch over the pills in VS Code and in the published page. The names
+      grow and shrink, and the page does not zoom.
+
+   Emulation is no evidence for the copy (docs/pointer-input.md: copy-writes-inside-the-tap).
 
 ## Debug logging
 

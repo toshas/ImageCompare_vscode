@@ -7,15 +7,21 @@ standalone page and a published comparison behave the same.
 Code:
 - `webview/pillReorder.ts`: pure; the move permutation, the drop slot, the per-pill shift.
 - `webview/pillDrag.ts`: the pill row's pointer gestures.
-- `webview/touchInput.ts`: the image's and the strip's touch gestures.
+- `webview/touchInput.ts`: the image's and the strip's touch gestures, and the file-name hold.
+- `webview/pillLabel.ts`: pure; how much of a name a pill shows, and the new limit after a pinch or
+  a Ctrl+wheel step.
+- `webview/imageClipboard.ts`: the copy that starts inside the tap, and `copySequence`, which copy
+  is the latest.
 - `webview/comparisonModel.ts`: pure; `modalityMoved`, the move's new order and its remap.
-- `webview/main.ts`: `moveModality`, `setupTouch`, `carouselOffsetPx`.
-- `webviewShell.ts`: the `touch-ui` styles, the ▦ button, the help rows.
+- `webview/main.ts`: `moveModality`, `setupTouch`, `carouselOffsetPx`, `startCopy`.
+- `webviewShell.ts`: the `touch-ui` styles, the ▦ and copy buttons, the help rows.
 
 Pinned by:
-- `test/unit/pillReorder.test.ts` and `test/unit/comparisonModel.test.ts` (Vitest, mutation-gated);
-- `test/webview/pill-drag.spec.ts` and `test/webview/touch-layout.spec.ts` (Playwright on the real
-  bundle).
+- `test/unit/pillReorder.test.ts`, `test/unit/comparisonModel.test.ts`, `test/unit/pillLabel.test.ts`,
+  `test/unit/imageClipboard.test.ts` and `test/unit/pillDragPinch.test.ts` (Vitest, mutation-gated);
+- `test/webview/pill-drag.spec.ts`, `test/webview/touch-layout.spec.ts`,
+  `test/webview/pill-label-wheel.spec.ts` and `test/webview/copy-progress.spec.ts` (Playwright on the
+  real bundle).
 
 ## A reorder is one move
 
@@ -85,6 +91,37 @@ row's own click for the next tap. A pen tap is the row's to click: an engine tha
 events for a stylus sends no click (the row cancels `touchstart`). An engine that clicks anyway, as
 Chromium does, has that click swallowed, so the pill sees exactly one.
 
+## Copying the image
+
+Copy Image in the context menu, `Ctrl`/`Cmd`+`C` and the touch layout's copy button copy the image
+on screen at full resolution as a PNG. They share one feedback rule and one order rule.
+- The toast shows "Copying…" at once and keeps it until the copy settles. Then it shows "Image
+  copied", which goes after 1.4 s, or "Copy failed". On a phone, the PNG encode of a large image can
+  take seconds, and without this a tap seemed to do nothing.
+- The image is taken when the copy starts. Navigating away while the copy runs does not change which
+  image is copied.
+- A copy that starts while an earlier one runs replaces it. The earlier one can no longer change the
+  toast or the clipboard, so the clipboard ends with the image of the latest copy
+  (`latest-copy-wins`).
+- A desktop copy from a document without focus waits until the window has focus again, because
+  Chromium refuses that write. "Copying…" shows while it waits.
+
+## How much of a name a pill shows
+
+A name derived from a directory is cut to a limit, 20 characters at first, with an ellipsis. Two
+inputs change the limit, from 6 characters up to the longest derived name. The new limit stays for
+the visit; nothing saves it.
+- In the touch layout, two fingers pinch the pill row (see "The touch layout").
+- In every layout, Ctrl+wheel over the pill row: wheel up shows more, and wheel down shows less.
+  Each 100 px of wheel is a factor of 1.15. A trackpad pinch arrives as Ctrl+wheel, so it does the
+  same. The row takes every Ctrl+wheel, also when it does not overflow, so the page never zooms
+  there. A wheel without Ctrl still scrolls the row.
+
+The limit is kept unrounded and shown rounded, so small trackpad steps add up, also at a bound. The
+pill under the fingers or the pointer stays under it while the row can scroll: the row keeps it
+there by scrolling. At an end of the row, and in a row that does not overflow, the labels move
+under it. A session file's labels always show in full (`session-labels-shown-in-full`).
+
 ## The touch layout
 
 Chosen once at load, from `(pointer: coarse)`: the *primary* pointer. A touchscreen laptop driven by
@@ -105,15 +142,28 @@ device decides, not the host. A device in the touch layout adds `touch-ui` to `b
   (350 ms within 10 px) flips to the previous modality until the finger lifts, as holding Space
   does. Two fingers pinch-zoom about their midpoint and pan; lifting one never turns the other
   into a swipe. A tap on the zoom readout resets zoom and pan.
-- **Gestures load nothing.** Each calls the action its key calls (`stepModality`, `loadTuple`, the
-  Space swap), so dwell, priorities and column reports apply exactly as they do to keys.
+- **The copy button** is to the right of ▦, in the same style, with a copy icon. A tap copies the
+  image on screen, as Copy Image and `Ctrl`+`C` do, with the same feedback (see "Copying the
+  image"). The button shows in every comparison with an image, also in a single-tuple one that
+  has no ▦. The tap starts the write at once and gives the clipboard the PNG as a promise, because
+  WebKit refuses a write that starts after the tap (`copy-writes-inside-the-tap`).
+- **The file name**: touch and hold (350 ms within 10 px) shows the full text in a tooltip above
+  the bar, until the finger lifts. The name is cut with an ellipsis when the bar is too narrow. A
+  tap does nothing.
+- **The pill row**: two fingers pinch it. Spread them to show more of each derived name, and pinch
+  them to show less (see "How much of a name a pill shows"). The limit scales with the distance
+  between the fingers. The pill under the midpoint of the fingers stays under it while the row can
+  scroll. A pinch never lifts, moves or selects a pill (`row-pinch-never-reorders`).
+- **Gestures load nothing.** Each image and strip gesture calls the action its key calls
+  (`stepModality`, `loadTuple`, the Space swap), so dwell, priorities and column reports apply
+  exactly as they do to keys. The file-name hold and the row pinch change only what the bar shows.
 - **Off in this layout**:
   - the Tools panel (and with it crop and PPTX);
   - the strip's resize handle;
   - the vote circles on tiles;
   - the pill path tooltip;
-  - every context menu: Android opens one on any long press, and here a long press is the flip or
-    the pill lift;
+  - every context menu: Android opens one on any long press, and here a long press is the flip, the
+    pill lift or the file-name hold;
   - text selection, the long-press callout, the tap highlight, image dragging, and the browser's own
     pinch and pan.
 - The pills' hover look applies only under `(hover: hover)`, so a tapped pill is not left enlarged.
@@ -144,6 +194,19 @@ device decides, not the host. A device in the touch layout adds `touch-ui` to `b
 - **`strip-offset-from-one-helper`** — the strip's horizontal offset into the image area comes only
   from `carouselOffsetPx()`; the phone strip covers the image instead of standing beside it, and a
   site that still reads `CAROUSEL_WIDTH` misplaces zoom, pan and the crop overlay by the strip's width.
-- **`gestures-load-nothing`** — a touch gesture calls the action its key calls and nothing else; it
-  never requests images or touches the loading machinery itself.
+- **`gestures-load-nothing`** — no touch gesture requests images or touches the loading machinery
+  itself. An image or strip gesture calls the action its key calls and nothing else; the file-name
+  hold and the row pinch change only what the bar shows.
+- **`copy-writes-inside-the-tap`** — the copy button calls `navigator.clipboard.write` before its tap
+  handler returns, with the PNG as a promise in the `ClipboardItem`. A write that waits for the
+  encode is refused on iOS, and no check here runs WebKit.
+- **`latest-copy-wins`** — a copy that starts while an earlier one is in flight replaces it, from
+  every trigger alike. The earlier copy's result never changes the toast, and its image never
+  reaches the clipboard after the newer copy started. Without it, a slow first copy that settles last
+  shows its "Image copied" over the second, and an engine may keep its image.
+- **`row-pinch-never-reorders`** — a pinch on the pill row changes only how much of each derived name
+  shows. It never lifts, moves or selects a pill. A second finger before the lift cancels the hold
+  and starts the pinch; a pill that is already lifted ignores a second finger.
+- **`session-labels-shown-in-full`** — a session file's labels are the user's words, so no limit cuts
+  them, neither the pinch's nor the Ctrl+wheel's. Only a name derived from a directory is cut.
 - **`touch-opens-no-menu`** — in the touch layout no long press opens a context menu, anywhere.

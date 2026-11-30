@@ -601,6 +601,80 @@ const mutations = [
     replace: '  if (j < from && j > to) return shift;',
     killedBy: 'slotShift moving-left test (pill 1 shifts by +24 when 3 hovers over slot 1)'
   },
+
+  // ── The touch layout's row pinch, label limit and copy button (docs/pointer-input.md) ──
+  {
+    name: 'pillDrag: a second finger before the lift starts a press, not a pinch (row-pinch-never-reorders)',
+    file: 'src/webview/pillDrag.ts',
+    suite: 'test/unit/pillDragPinch.test.ts',
+    find: '    if (touch && press?.touch && actions.onPinch) {',
+    replace: '    if (false && touch && press?.touch && actions.onPinch) {',
+    killedBy: 'second-finger test (the second finger\'s hold lifts a pill and no pinch starts)'
+  },
+  {
+    name: 'pillDrag: a lifted pill takes a second finger as a new press (row-pinch-never-reorders)',
+    file: 'src/webview/pillDrag.ts',
+    suite: 'test/unit/pillDragPinch.test.ts',
+    find: '    if (drag || pinch || e.button !== 0) return;',
+    replace: '    if (pinch || e.button !== 0) return;',
+    killedBy: 'lifted-pill test (the still second finger lifts a second pill)'
+  },
+  {
+    name: 'pillDrag: one finger lifting leaves the pinch running (row-pinch-never-reorders)',
+    file: 'src/webview/pillDrag.ts',
+    suite: 'test/unit/pillDragPinch.test.ts',
+    find: '    if (pinch && (e.pointerId === pinch.a || e.pointerId === pinch.b)) pinch = null;',
+    replace: '    /* mutated: a lift never ends the pinch */',
+    killedBy: 'row-free-again test (the stale pinch swallows the next tap, so no pill is clicked)'
+  },
+  {
+    name: 'pillLabel: a session label is cut like a derived name (session-labels-shown-in-full)',
+    file: 'src/webview/pillLabel.ts',
+    suite: 'test/unit/pillLabel.test.ts',
+    find: '  if (labelsExplicit || name.length <= shown) return name;',
+    replace: '  if (name.length <= shown) return name;',
+    killedBy: 'session-label test (a 33-character label shows in full at limits 20 and 6)'
+  },
+  {
+    name: 'pillLabel: Ctrl+wheel up shows less (the step direction inverted)',
+    file: 'src/webview/pillLabel.ts',
+    suite: 'test/unit/pillLabel.test.ts',
+    find: '  return pinchedLimit(limit, Math.pow(WHEEL_STEP, -deltaPx / 100), longest);',
+    replace: '  return pinchedLimit(limit, Math.pow(WHEEL_STEP, deltaPx / 100), longest);',
+    killedBy: 'Ctrl+wheel step test (-100 px from 20 gives 17.39, not 23)'
+  },
+  {
+    name: 'pillLabel: the limit is rounded at every step, so small steps never leave a bound',
+    file: 'src/webview/pillLabel.ts',
+    suite: 'test/unit/pillLabel.test.ts',
+    find: '  return Math.max(MIN_LABEL_LIMIT, Math.min(longest, startLimit * scale));',
+    replace: '  return Math.max(MIN_LABEL_LIMIT, Math.min(longest, Math.round(startLimit * scale)));',
+    killedBy: 'small-steps test (thirty 4 px steps up from 6 stay at 6, not 7.0956)'
+  },
+  {
+    name: 'imageClipboard: the write waits for the PNG encode (copy-writes-inside-the-tap)',
+    file: 'src/webview/imageClipboard.ts',
+    suite: 'test/unit/imageClipboard.test.ts',
+    find: "  return clipboard.write([new Item({ 'image/png': png })]);",
+    replace: "  return png.then((b) => clipboard.write([new Item({ 'image/png': b })]));",
+    killedBy: 'write-before-returning test (no write has started when copyCanvasNow returns)'
+  },
+  {
+    name: 'imageClipboard: every copy treated as the latest (latest-copy-wins)',
+    file: 'src/webview/imageClipboard.ts',
+    suite: 'test/unit/imageClipboard.test.ts',
+    find: '    return () => id === latest;',
+    replace: '    return () => true;',
+    killedBy: 'current-until-the-next test (an earlier copy stays current after a newer one starts)'
+  },
+  {
+    name: 'imageClipboard: a superseded copy still resolves its PNG (latest-copy-wins)',
+    file: 'src/webview/imageClipboard.ts',
+    suite: 'test/unit/imageClipboard.test.ts',
+    find: "(!isCurrent() ? reject(new Error('Superseded by a newer copy')) : b ?",
+    replace: '(b ?',
+    killedBy: 'superseded-while-it-encodes test (the earlier PNG resolves to its blob)'
+  },
   {
     name: 'contextMenu: capability gate ignored (a host is offered an item it cannot serve)',
     file: 'src/webview/contextMenuModel.ts',
