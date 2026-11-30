@@ -1479,6 +1479,12 @@ fixed.
   Every post now goes through one guarded function, pinned by `test/unit/releasedStatePosts.test.ts`
   (`docs/session-files.md: released-state-never-posts`).
 
+- **A unit test passed on local Node 24 and failed on CI's Node 20** *(fixed)* —
+  `test/unit/pillDragPinch.test.ts` runs the real `webview/pillDrag.ts`, whose touch lift calls
+  `navigator.vibrate`. Node has a global `navigator` only from version 21, so the missing stub was
+  hidden locally and only CI caught it. A unit test that runs a webview module stubs every browser
+  global the module reads. Run the unit suite once on the CI's Node version before a push.
+
 ## The generated-output rule
 
 **A generator writes only into a directory `.gitignore` already covers — and it writes.** Not a style

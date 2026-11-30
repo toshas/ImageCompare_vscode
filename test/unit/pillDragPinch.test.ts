@@ -60,6 +60,7 @@ describe('pill row pinch (pillDrag.ts, real code)', () => {
     vi.stubGlobal('getComputedStyle', () => ({ transform: 'none', transformOrigin: '0px' }));
     vi.stubGlobal('requestAnimationFrame', () => 0);
     vi.stubGlobal('cancelAnimationFrame', () => {});
+    vi.stubGlobal('navigator', {});
   });
   afterEach(() => {
     vi.useRealTimers();
