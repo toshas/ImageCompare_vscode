@@ -23,7 +23,7 @@ import { ColumnWindow, MIN_TILE_PITCH, columnLeft, columnPoolSize, columnWindow 
 import { installPillDrag, relabelUnder } from './pillDrag';
 import { installHold, installTouchInput } from './touchInput';
 import { DEFAULT_LABEL_LIMIT, pillLabel, pinchedLimit, wheeledLimit } from './pillLabel';
-import { copyCanvasNow } from './imageClipboard';
+import { copyCanvasNow, copySequence } from './imageClipboard';
 import { buildSavedView, planRestore } from './viewState';
 import type { DeleteUnit } from '../modePolicy';
 import {
@@ -1846,8 +1846,8 @@ function hidePillTooltip(): void {
 }
 
 let copyToastTimer: number | undefined;
-function showCopyToast(text: string): void {
-  renderToast(text, 'info', undefined);
+function showCopyToast(text: string, untilReplaced = false): void {
+  renderToast(text, 'info', undefined, untilReplaced);
 }
 
 /** A host event, worded and capability-gated by the shared channel — never by the caller (docs/standalone.md: affordances-rendered-by-the-webview). */
@@ -1856,7 +1856,7 @@ function showNotice(event: NoticeEvent): void {
   renderToast(notice.text, notice.tone, notice.action);
 }
 
-function renderToast(text: string, tone: 'info' | 'error', action: { label: string; path: string } | undefined): void {
+function renderToast(text: string, tone: 'info' | 'error', action: { label: string; path: string } | undefined, untilReplaced = false): void {
   copyToastEl.textContent = text;
   copyToastEl.classList.toggle('error', tone === 'error');
   copyToastEl.classList.toggle('has-action', !!action);
@@ -1873,7 +1873,7 @@ function renderToast(text: string, tone: 'info' | 'error', action: { label: stri
   copyToastEl.classList.add('visible');
   if (copyToastTimer !== undefined) clearTimeout(copyToastTimer);
   // An offered action needs long enough to be clicked; a bare toast does not.
-  copyToastTimer = setTimeout(hideToast, action ? 8000 : 1400) as unknown as number;
+  copyToastTimer = untilReplaced ? undefined : (setTimeout(hideToast, action ? 8000 : 1400) as unknown as number);
 }
 
 /** `has-action` goes with `visible`: a faded toast that kept it stayed a transparent click-eater over the viewer. */
@@ -2472,29 +2472,40 @@ function currentImageCanvas(): HTMLCanvasElement | null {
 function copyCurrentImage(): void {
   const c = currentImageCanvas();
   if (!c) return;
+  const copy = startCopy();
   // PNG is the only image type Chromium's async clipboard accepts.
   c.toBlob((blob) => {
     if (!blob) {
-      showCopyToast('Copy failed');
+      copy.settle(false);
       return;
     }
-    writeImageToClipboard(blob);
+    writeImageToClipboard(blob, copy);
   }, 'image/png');
 }
 
-// Deferred-until-focus clipboard write; latest copy wins — see docs/testing.md "Findings", copy-image staleness.
-let pendingCopyBlob: Blob | null = null;
-function writeImageToClipboard(blob: Blob): void {
+type CopyRun = { isCurrent: () => boolean; settle: (ok: boolean) => void };
+const nextCopy = copySequence();
+/** Shows "Copying…" until the copy settles; a run superseded by a newer copy settles silently (docs/pointer-input.md: latest-copy-wins). */
+function startCopy(): CopyRun {
+  const isCurrent = nextCopy();
+  showCopyToast('Copying…', true);
+  return { isCurrent, settle: (ok) => { if (isCurrent()) showCopyToast(ok ? 'Image copied' : 'Copy failed'); } };
+}
+
+// Deferred-until-focus clipboard write; a superseded blob is never written (docs/pointer-input.md: latest-copy-wins).
+let pendingCopy: { blob: Blob; copy: CopyRun } | null = null;
+function writeImageToClipboard(blob: Blob, copy: CopyRun): void {
+  if (!copy.isCurrent()) return;
   // Chromium rejects clipboard.write from an unfocused document (the context-menu path), keeping stale content.
   if (!document.hasFocus()) {
-    if (pendingCopyBlob === null) window.addEventListener('focus', flushPendingCopy, { once: true });
-    pendingCopyBlob = blob;
+    if (pendingCopy === null) window.addEventListener('focus', flushPendingCopy, { once: true });
+    pendingCopy = { blob, copy };
     return;
   }
-  pendingCopyBlob = null;
+  pendingCopy = null;
   navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(
-    () => showCopyToast('Image copied'),
-    () => showCopyToast('Copy failed')
+    () => copy.settle(true),
+    () => copy.settle(false)
   );
 }
 
@@ -2502,18 +2513,20 @@ function writeImageToClipboard(blob: Blob): void {
 function copyImageInsideTap(): void {
   const c = currentImageCanvas();
   if (!c) return;
-  const failed = () => showCopyToast('Copy failed');
+  const copy = startCopy();
+  const failed = () => copy.settle(false);
   try {
-    copyCanvasNow(c, navigator.clipboard, ClipboardItem).then(() => showCopyToast('Image copied'), failed);
+    // The PNG promise rejects if a newer copy started before its encode ended (docs/pointer-input.md: latest-copy-wins).
+    copyCanvasNow(c, navigator.clipboard, ClipboardItem, copy.isCurrent).then(() => copy.settle(true), failed);
   } catch {
     failed();
   }
 }
 
 function flushPendingCopy(): void {
-  const blob = pendingCopyBlob;
-  pendingCopyBlob = null;
-  if (blob) writeImageToClipboard(blob);
+  const pending = pendingCopy;
+  pendingCopy = null;
+  if (pending) writeImageToClipboard(pending.blob, pending.copy);
 }
 
 function handleCopyEvent(e: ClipboardEvent) {

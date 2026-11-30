@@ -47,9 +47,9 @@ async function resetToast(page: Page): Promise<void> {
   });
 }
 
-/** Wait for the copy path's completion toast and return its text. */
+/** Wait for the copy path's completion toast (not the "Copying…" it shows first) and return its text. */
 async function waitToast(page: Page): Promise<string> {
-  await page.waitForFunction(() => document.getElementById('copy-toast')!.textContent !== '');
+  await page.waitForFunction(() => !['', 'Copying…'].includes(document.getElementById('copy-toast')!.textContent ?? ''));
   return (await page.locator('#copy-toast').textContent()) ?? '';
 }
 

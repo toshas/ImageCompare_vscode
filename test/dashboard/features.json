@@ -1366,6 +1366,40 @@
           ]
         },
         {
+          "id": "copy-progress-latest-wins",
+          "name": "A copy shows Copying… until it settles, and the latest copy wins the toast and the clipboard",
+          "tests": [
+            {
+              "suite": "unit",
+              "match": "the latest copy wins (imageClipboard.ts, real code)"
+            },
+            {
+              "suite": "webview",
+              "match": "a tap shows Copying… past the 1.4 s hide"
+            },
+            {
+              "suite": "webview",
+              "match": "overlap, the later copy settling first"
+            },
+            {
+              "suite": "webview",
+              "match": "overlap, the earlier copy settling first"
+            },
+            {
+              "suite": "webview",
+              "match": "Copy Image and Ctrl+C show Copying… first"
+            },
+            {
+              "suite": "webview",
+              "match": "overlap across triggers"
+            },
+            {
+              "suite": "webview",
+              "match": "a pending unfocused blob is never written"
+            }
+          ]
+        },
+        {
           "id": "view-copy-image",
           "name": "Copy Image (context menu / Ctrl+C) writes the displayed image",
           "tests": [

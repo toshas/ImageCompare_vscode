@@ -124,7 +124,7 @@ The Vitest and Playwright configs live next to their tests (invoked via `--confi
 | `pillReorder` | real source | What a pill move does, against hand-written permutations: the moved one lands at `to` and the pills between close up by one in both directions (not a swap — the shape that moves the current and the Space-peek modality to another pill), an index strictly between `from` and `to` following its pill; the drop slot's binary search passing a neighbour only strictly beyond its midpoint, clamping beyond either end, from either end slot, over uneven widths; and each other pill's slide sign and range while one is lifted |
 | `pillLabel` | real source | The pill's label limit, against hand-written strings. A derived name starts at 20 characters: 19 and an ellipsis over it. A pinch scales the limit by the spread ratio, and a Ctrl+wheel step by 1.15 per 100 px; wheel up shows more. Both are unrounded and bounded from 6 up to the longest name, so small steps add up off a bound. The label shows the limit rounded. A session label shows in full at every limit (`session-labels-shown-in-full`) |
 | `pillDragPinch` | real source | The pill row's second-finger rules, on the real `installPillDrag` over a fake row and fake timers: a second finger before the lift pinches and nothing lifts, moves or is clicked; after one finger lifts the other does nothing, and after both lift the next tap clicks its pill; a lifted pill ignores a second finger and drops where it was dragged (`row-pinch-never-reorders`) |
-| `imageClipboard` | real source | The touch copy's order: the clipboard write starts before `copyCanvasNow` returns, while the encode still runs, with the PNG as a promise that resolves to the encoded blob or rejects on a failed encode (`copy-writes-inside-the-tap`) |
+| `imageClipboard` | real source | The touch copy's order: the clipboard write starts before `copyCanvasNow` returns, while the encode still runs, with the PNG as a promise that resolves to the encoded blob or rejects on a failed encode (`copy-writes-inside-the-tap`). Which copy is the latest: a copy is current only until the next one starts, and a copy superseded during its encode rejects its PNG instead of resolving to it (`latest-copy-wins`) |
 | `comparisonModel` | real source | The webview's comparison model, every operation after init on a permuted order (shown C A D B), against hand-worked arrays: init's palette fallback; tuple add and remove shifting votes; an insert keeping the arrangement and shifting display indices only at its point; a removal keeping the arrangement and carrying display indices through the previous order; a move changing only the order while votes stay original and the selection follows `movedIndex`; vote set, clear and reset; hidden toggled in insertion order; no operation mutating its input |
 | `viewState` | real source | A published page's saved view, against hand-worked listings: names saved, never indices; a saved order applied by name onto a listing whose original order differs, a gone name skipped, an unseen modality appended in listing order, a gone tuple or modality left at its default (the first tuple, the first visible modality), zoom clamped to 0.1-50, non-finite numbers ignored, and any malformed save restoring every default without throwing |
 | `tupleLoadPlan` | real source | The webview's arrival policy: arrival requests only the on-screen modality, sibling order by display distance (rearranged order, hidden pills skipped as targets *and* steps, forward-first ties), cached slots dropped, nearest-two-vs-tail split |
@@ -484,7 +484,8 @@ fixed.
   - all of `webview/pillDrag.ts` except its row-pinch rules (`pillDragPinch.test.ts`, below);
   - `webview/touchInput.ts`;
   - the `touch-ui` half of `webview/main.ts` and `webviewShell.ts`;
-  - the row's Ctrl+wheel in `webview/main.ts`.
+  - the row's Ctrl+wheel in `webview/main.ts`;
+  - the copy's "Copying…" toast and its supersede wiring in `webview/main.ts`, for all three triggers.
 
   That includes:
   - the drag's thresholds;
@@ -508,13 +509,14 @@ fixed.
     and `ctrlKey`-only gate.
 
   What stands in: `test/webview/pill-drag.spec.ts`, `test/webview/touch-layout.spec.ts`,
-  `test/webview/pill-bar.spec.ts` and `test/webview/pill-label-wheel.spec.ts`. Every spec was
+  `test/webview/pill-bar.spec.ts`, `test/webview/pill-label-wheel.spec.ts` and
+  `test/webview/copy-progress.spec.ts` (the PNG encode held on a gate per copy). Every spec was
   watched failing against a deliberate break of its own rule. These ARE mutation-covered, in
   `test/unit/`:
   - `pillReorder.test.ts`: the permutation, the drop slot and the per-pill shift.
   - `pillDragPinch.test.ts`: the row pinch's second-finger rules.
   - `pillLabel.test.ts`: the label limit, and the Ctrl+wheel step's direction and unrounded bounds.
-  - `imageClipboard.test.ts`: the copy's write order.
+  - `imageClipboard.test.ts`: the copy's write order, and which copy is the latest.
 
   Limits, stated rather than hidden:
   - No layer runs WebKit, the one engine that refuses a clipboard write begun after the tap. The
@@ -968,7 +970,8 @@ fixed.
   from an unfocused document, so the write was dropped (a 1.4s "Copy failed" toast the only trace)
   and the clipboard retained the earlier image. Fixed in `webview/main.ts` (`writeImageToClipboard`):
   an unfocused write is deferred until the window refocuses, with the frame captured at copy time and
-  latest-copy-wins; guarded by `test/webview/copy-image.spec.ts` (real clipboard read-back, dims-keyed).
+  the latest copy winning (docs/pointer-input.md: latest-copy-wins); guarded by
+  `test/webview/copy-image.spec.ts` (real clipboard read-back, dims-keyed).
 - **PPTX button: no feedback, unbounded re-clicks, no-votes no-op** *(fixed)* — the webview never
   handled `pptxComplete`/`pptxError`, so nothing blocked re-clicks (each spawning another full
   export re-reading every image through the work pool) and a click with zero votes silently did
@@ -1570,7 +1573,8 @@ run in the integration layer; placeholders and webview interactions run in the P
    2. Run "Developer: Reload Window". The view comes back.
    3. Close the tab and reopen the file. It starts at the first row.
 8. On a real phone (iOS and Android, if both are at hand), open a published comparison:
-   1. Tap the copy button and paste into a chat or a note. The image on screen must arrive.
+   1. Tap the copy button on a large image. "Copying…" shows at once and turns into "Image copied".
+      Paste into a chat or a note. The image on screen must arrive.
    2. Hold the file name. The whole name shows above the bar until you let go.
    3. Pinch the pills. Each folder name grows and shrinks with the fingers.
    4. On a laptop trackpad, pinch over the pills in VS Code and in the published page. The names

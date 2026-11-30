@@ -109,7 +109,7 @@ This is a VSCode extension for comparing multiple images with multiple modalitie
 - **`webview/viewState.ts`** - A published page's saved view — built by name from the current state, and planned back onto the comparison as it lists now (`planRestore`) → `docs/standalone.md`
 - **`webview/pillDrag.ts`** - The pill row's pointer gestures: mouse drag, touch hold-then-drag, the row's own pan and fling, the tap click, the one commit on the drop, the two-finger pinch → `docs/pointer-input.md`
 - **`webview/pillLabel.ts`** - How much of a modality's name its pill shows: the 20-character start, the pinch's and the Ctrl+wheel step's unrounded limit from 6 up to the longest name, session labels whole → `docs/pointer-input.md`
-- **`webview/imageClipboard.ts`** - The touch copy's clipboard write, started before the PNG encode ends so WebKit accepts it inside the tap → `docs/pointer-input.md`
+- **`webview/imageClipboard.ts`** - The touch copy's clipboard write, started before the PNG encode ends so WebKit accepts it inside the tap, and `copySequence`, which decides the latest copy for every copy trigger → `docs/pointer-input.md`
 - **`webview/touchInput.ts`** - The touch layout's image and strip gestures (swipe, hold-to-flip, pinch, strip drag), the file-name hold, and its context-menu suppression; each image and strip gesture calls an action a key already takes → `docs/pointer-input.md`
 - **`webview/crop.ts`** - Crop mode module (rectangle drawing, resize handles, coordinate mapping)
 - **`standalone/adapter.ts`** (+ `standalone/shims/`, `standalone/compose.mjs`) - Browser IO backend + protocol host that reuses the real webview bundle and pure modules to build the single-file standalone page → `docs/standalone.md`

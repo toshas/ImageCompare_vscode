@@ -660,6 +660,22 @@ const mutations = [
     killedBy: 'write-before-returning test (no write has started when copyCanvasNow returns)'
   },
   {
+    name: 'imageClipboard: every copy treated as the latest (latest-copy-wins)',
+    file: 'src/webview/imageClipboard.ts',
+    suite: 'test/unit/imageClipboard.test.ts',
+    find: '    return () => id === latest;',
+    replace: '    return () => true;',
+    killedBy: 'current-until-the-next test (an earlier copy stays current after a newer one starts)'
+  },
+  {
+    name: 'imageClipboard: a superseded copy still resolves its PNG (latest-copy-wins)',
+    file: 'src/webview/imageClipboard.ts',
+    suite: 'test/unit/imageClipboard.test.ts',
+    find: "(!isCurrent() ? reject(new Error('Superseded by a newer copy')) : b ?",
+    replace: '(b ?',
+    killedBy: 'superseded-while-it-encodes test (the earlier PNG resolves to its blob)'
+  },
+  {
     name: 'contextMenu: capability gate ignored (a host is offered an item it cannot serve)',
     file: 'src/webview/contextMenuModel.ts',
     suite: 'test/unit/contextMenuModel.test.ts',
