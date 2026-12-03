@@ -1,5 +1,7 @@
 /** Pure (no vscode, no DOM): a published page's saved view, built from the current state and planned back by name (docs/standalone.md, "The view survives a reload"). */
 
+import { DEFAULT_LABEL_LIMIT, pinchedLimit } from './pillLabel';
+
 /** What is saved: names only, never an index (docs/standalone.md: view-restored-by-name). */
 export interface SavedView {
   /** Modality names in display order. */
@@ -10,6 +12,8 @@ export interface SavedView {
   zoom: number;
   panX: number;
   panY: number;
+  /** How much of a derived name a pill shows, unrounded. */
+  labelLimit: number;
 }
 
 /** A restore against the comparison as it lists now: original modality indices and a tuple index. */
@@ -23,10 +27,11 @@ export interface ViewRestore {
   zoom: number;
   panX: number;
   panY: number;
+  labelLimit: number;
 }
 
 /** The view as it stands: `displayNames[d]` is the modality at display position `d`. */
-export function buildSavedView(displayNames: readonly string[], hiddenByDisplay: readonly boolean[], tuple: string | null, displayIndex: number, zoom: number, panX: number, panY: number): SavedView {
+export function buildSavedView(displayNames: readonly string[], hiddenByDisplay: readonly boolean[], tuple: string | null, displayIndex: number, zoom: number, panX: number, panY: number, labelLimit: number): SavedView {
   return {
     order: displayNames.slice(),
     hidden: displayNames.filter((_, d) => hiddenByDisplay[d]),
@@ -35,6 +40,7 @@ export function buildSavedView(displayNames: readonly string[], hiddenByDisplay:
     zoom,
     panX,
     panY,
+    labelLimit,
   };
 }
 
@@ -62,5 +68,6 @@ export function planRestore(saved: unknown, modalityNames: readonly string[], tu
     zoom: Math.max(0.1, Math.min(50, finite(v.zoom, 1))),
     panX: finite(v.panX, 0),
     panY: finite(v.panY, 0),
+    labelLimit: typeof v.labelLimit === 'number' && Number.isFinite(v.labelLimit) ? pinchedLimit(v.labelLimit, 1, Math.max(...modalityNames.map(n => n.length))) : DEFAULT_LABEL_LIMIT,
   };
 }

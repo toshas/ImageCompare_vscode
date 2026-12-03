@@ -5,12 +5,12 @@ import { buildSavedView, planRestore } from '../../src/webview/viewState';
 // (docs/standalone.md: view-restored-by-name). Every expected value below is worked out by hand
 // from the listing, never derived from the module.
 
-const DEFAULTS = { order: [0, 1, 2], hidden: [], tuple: 0, modality: 0, zoom: 1, panX: 0, panY: 0 };
+const DEFAULTS = { order: [0, 1, 2], hidden: [], tuple: 0, modality: 0, zoom: 1, panX: 0, panY: 0, labelLimit: 20 };
 
 describe('view state (viewState.ts, real code)', () => {
   it('saves names, never indices', () => {
-    expect(buildSavedView(['pred', 'gt', 'depth'], [false, true, false], 'scene_02', 2, 3.5, -12, 40)).toEqual({
-      order: ['pred', 'gt', 'depth'], hidden: ['gt'], tuple: 'scene_02', modality: 'depth', zoom: 3.5, panX: -12, panY: 40,
+    expect(buildSavedView(['pred', 'gt', 'depth'], [false, true, false], 'scene_02', 2, 3.5, -12, 40, 13.7)).toEqual({
+      order: ['pred', 'gt', 'depth'], hidden: ['gt'], tuple: 'scene_02', modality: 'depth', zoom: 3.5, panX: -12, panY: 40, labelLimit: 13.7,
     });
   });
 
@@ -21,7 +21,7 @@ describe('view state (viewState.ts, real code)', () => {
       ['depth', 'gt', 'pred'],
       ['scene_01', 'scene_02', 'scene_03'],
     );
-    expect(plan).toEqual({ order: [2, 0, 1], hidden: [1], tuple: 2, modality: 0, zoom: 4, panX: 10, panY: -5 });
+    expect(plan).toEqual({ order: [2, 0, 1], hidden: [1], tuple: 2, modality: 0, zoom: 4, panX: 10, panY: -5, labelLimit: 20 });
   });
 
   it('skips a name that is gone and appends an unseen modality after the saved ones, in default order', () => {
@@ -60,5 +60,29 @@ describe('view state (viewState.ts, real code)', () => {
     for (const bad of [null, undefined, 'garbage', 42, [], { order: 'gt', hidden: { gt: true }, tuple: 7, modality: [], zoom: '3', panX: '1' }]) {
       expect(planRestore(bad, names, ['a', 'b'])).toEqual(DEFAULTS);
     }
+  });
+
+  // docs/pointer-input.md, "How much of a name a pill shows". The longest name here, 'prediction_large_model', has 22 characters.
+  describe('pill name limit', () => {
+    const names = ['gt', 'prediction_large_model', 'depth'];
+
+    it('restores the saved name limit unrounded when it lies within the bounds', () => {
+      expect(planRestore({ labelLimit: 13.7 }, names, ['a']).labelLimit).toBe(13.7);
+      expect(planRestore({ labelLimit: 22 }, names, ['a']).labelLimit).toBe(22);
+    });
+
+    it('bounds the saved name limit from 6 up to the longest name listed now', () => {
+      expect(planRestore({ labelLimit: 2.5 }, names, ['a']).labelLimit).toBe(6);
+      expect(planRestore({ labelLimit: 40 }, names, ['a']).labelLimit).toBe(22);
+      // The save came from a listing with a longer name; the one listed now bounds it.
+      expect(planRestore({ labelLimit: 40 }, ['gt', 'prediction', 'depth_anything_v2'], ['a']).labelLimit).toBe(17);
+    });
+
+    it('a save without a finite name limit keeps the default 20, even when every name is shorter', () => {
+      for (const bad of [{}, { labelLimit: NaN }, { labelLimit: Infinity }, { labelLimit: -Infinity }, { labelLimit: '13' }, { labelLimit: null }, { labelLimit: [12] }]) {
+        expect(planRestore(bad, names, ['a']).labelLimit).toBe(20);
+        expect(planRestore(bad, ['gt', 'pred', 'depth'], ['a']).labelLimit).toBe(20);
+      }
+    });
   });
 });

@@ -194,7 +194,7 @@ function setPptxBusy(busy: boolean): void {
 
 // Session-file labels are user-authored: show them in full, never truncated.
 let labelsExplicit = false;
-// How much of a derived name a pill shows, kept unrounded; a row pinch or Ctrl+wheel changes it for the visit, nothing saves it.
+// How much of a derived name a pill shows, kept unrounded; a row pinch or Ctrl+wheel changes it, and the saved view keeps it.
 let labelLimit = DEFAULT_LABEL_LIMIT;
 let pinchLimit0 = DEFAULT_LABEL_LIMIT;
 const longestName = () => Math.max(...model.modalities.map((m) => m.name.length));
@@ -203,6 +203,7 @@ function setLabelLimit(next: number): void {
   const shown = Math.round(labelLimit);
   labelLimit = next;
   if (Math.round(next) !== shown) updateModalitySelector();
+  scheduleViewSave();
 }
 
 // What this host can serve. Capability, never identity: no branch here asks whether it is VS Code (docs/standalone.md: affordances-rendered-by-the-webview).
@@ -670,6 +671,7 @@ function restoreView(): void {
   zoom = plan.zoom;
   panX = plan.panX;
   panY = plan.panY;
+  setLabelLimit(plan.labelLimit);
   render();
 }
 
@@ -679,7 +681,7 @@ function saveView(): void {
   viewSaveTimer = null;
   // No write without the host's word, nor before the one read (docs/standalone.md: view-kept-only-where-stated).
   if (!capabilities.restoresView || viewRestorePending) return;
-  vscode.setState(buildSavedView(model.order.map(o => model.modalities[o].name), hiddenByDisplay(model), model.tuples[currentTupleIndex]?.name ?? null, currentModalityIndex, zoom, panX, panY));
+  vscode.setState(buildSavedView(model.order.map(o => model.modalities[o].name), hiddenByDisplay(model), model.tuples[currentTupleIndex]?.name ?? null, currentModalityIndex, zoom, panX, panY, labelLimit));
 }
 
 /** Coalesces a burst of view changes (a pan, a drag) into one write within 250 ms of the first. */

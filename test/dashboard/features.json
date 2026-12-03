@@ -3897,6 +3897,32 @@
           ]
         },
         {
+          "id": "view-restores-pill-name-limit",
+          "name": "The pill name limit a pinch or Ctrl+wheel set is saved with the view and restored after a reload, bounded by the names listed now",
+          "tests": [
+            {
+              "suite": "unit",
+              "match": "restores the saved name limit unrounded when it lies within the bounds"
+            },
+            {
+              "suite": "unit",
+              "match": "bounds the saved name limit from 6 up to the longest name listed now"
+            },
+            {
+              "suite": "unit",
+              "match": "a save without a finite name limit keeps the default 20"
+            },
+            {
+              "suite": "webview",
+              "match": "writes the unrounded pill name limit a Ctrl+wheel set, after the coalesce"
+            },
+            {
+              "suite": "webview",
+              "match": "shows each derived pill name at the saved limit after the first init"
+            }
+          ]
+        },
+        {
           "id": "view-state-not-in-folder-picker",
           "name": "A host that does not state restoresView (the folder-picker page) saves and restores no view",
           "tests": [

@@ -109,8 +109,9 @@ on screen at full resolution as a PNG. They share one feedback rule and one orde
 ## How much of a name a pill shows
 
 A name derived from a directory is cut to a limit, 20 characters at first, with an ellipsis. Two
-inputs change the limit, from 6 characters up to the longest derived name. The new limit stays for
-the visit; nothing saves it.
+inputs change the limit, from 6 characters up to the longest derived name. The limit is part of the
+saved view, so a reload keeps it wherever the host keeps a view (`docs/standalone.md`, "The view
+survives a reload").
 - In the touch layout, two fingers pinch the pill row (see "The touch layout").
 - In every layout, Ctrl+wheel over the pill row: wheel up shows more, and wheel down shows less.
   Each 100 px of wheel is a factor of 1.15. A trackpad pinch arrives as Ctrl+wheel, so it does the
