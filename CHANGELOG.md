@@ -17,6 +17,8 @@ All notable changes to the ImageCompare extension will be documented in this fil
 - **Touch layout: pinch the pills** to show more or less of each folder name. A session file's labels
   always show in full.
 - **Ctrl+wheel on the pills** (or a trackpad pinch) shows more or less of each folder name, in every layout.
+- **A reload keeps how much of each folder name the pills show**, wherever the view is kept: a published
+  comparison, and the extension's tab.
 - **A copy shows "Copying…"** until it is done, from the menu, `Ctrl`+`C` or the copy button. When you copy again before an earlier copy is done, the clipboard gets the later image.
 
 ## [0.7.0] - 2026-11-09

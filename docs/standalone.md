@@ -320,7 +320,9 @@ The page keeps the view as well as the votes, in `localStorage` under the viewer
 - the column order;
 - the hidden pills;
 - the tuple and modality on screen;
-- the zoom and pan.
+- the zoom and pan;
+- how much of each derived name the pills show (`docs/pointer-input.md`, "How much of a name a pill
+  shows").
 
 It is written as the view changes, because a discarded page gets no unload event to save on.
 
@@ -332,9 +334,13 @@ A restore reads the names against the comparison as it lists now. A name that is
 A modality the save never saw keeps its default place after the saved ones. An unmatched tuple or
 modality leaves the view at its default.
 
-Restoring is navigation. The order, hidden set, tuple, modality and zoom are applied once, at
-first `init`, through the actions keys and drags take, so loading sees an ordinary navigation
-(`view-restore-is-navigation`).
+The name limit is a number, not a name. A restore bounds it from 6 characters up to the longest
+name listed now, as a pinch does, because the save can come from another listing. A save that has no
+finite limit leaves the limit at its default.
+
+Restoring is navigation. The order, hidden set, tuple, modality, zoom and name limit are applied
+once, at first `init`, through the actions keys, drags, the pinch and Ctrl+wheel take, so loading
+sees an ordinary navigation (`view-restore-is-navigation`).
 
 Only a host that states `restoresView` keeps a view (`view-kept-only-where-stated`). The published
 page states it, and so does the extension, in each tab's webview state (`docs/session-files.md`,

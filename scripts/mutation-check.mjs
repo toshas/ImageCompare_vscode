@@ -4067,6 +4067,30 @@ const mutations = [
     replace: "saved as Record<string, unknown>",
     killedBy: "malformed-save test (a bad stored value must never break the page)"
   },
+  {
+    name: "saved view: the pill name limit is not saved",
+    file: "src/webview/viewState.ts",
+    suite: "test/unit/viewState.test.ts",
+    find: "    panY,\n    labelLimit,\n  };",
+    replace: "    panY,\n  };",
+    killedBy: "saves-names test (the limit a pinch or Ctrl+wheel set would be lost on a reload)"
+  },
+  {
+    name: "saved view: the saved pill name limit is ignored",
+    file: "src/webview/viewState.ts",
+    suite: "test/unit/viewState.test.ts",
+    find: "    labelLimit: typeof v.labelLimit === 'number' && Number.isFinite(v.labelLimit) ? pinchedLimit(v.labelLimit, 1, Math.max(...modalityNames.map(n => n.length))) : DEFAULT_LABEL_LIMIT,",
+    replace: "    labelLimit: DEFAULT_LABEL_LIMIT,",
+    killedBy: "name-limit within-bounds test"
+  },
+  {
+    name: "saved view: the saved pill name limit is restored unbounded",
+    file: "src/webview/viewState.ts",
+    suite: "test/unit/viewState.test.ts",
+    find: "pinchedLimit(v.labelLimit, 1, Math.max(...modalityNames.map(n => n.length)))",
+    replace: "v.labelLimit",
+    killedBy: "name-limit bounds test (a limit past the names listed now, or under 6)"
+  },
 
   // ── Session reload: an edited session file reloads its open tab (docs/session-files.md: session-edit-reloads) ──
   {

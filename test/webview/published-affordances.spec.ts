@@ -193,4 +193,38 @@ test.describe('only a host that states restoresView is asked to keep the view', 
     expect(new Set(byOriginal).size).toBe(4);
     expect(restored).toEqual([byOriginal[2], byOriginal[0], byOriginal[1]]);
   });
+
+  // The pill name limit (docs/pointer-input.md, "How much of a name a pill shows") rides in the saved view.
+  // The bound and the default are mutation-covered in test/unit/viewState.test.ts; this wiring is not.
+  const LONG = ['depth_anything_v2_large_run_01', 'depth_anything_v2_large_run_02']; // 30 characters each
+  const pillTexts = (page: Page) => page.$$eval('#modality-selector .modality-btn', (els) => els.map((el) => el.textContent));
+
+  // A step that moves the rounded limit repaints the row, and the repaint schedules a save of its own;
+  // so the step here is 4 px, which moves only the unrounded limit and leaves the pills as they
+  // are. Watched failing with `scheduleViewSave();` removed from setLabelLimit (nothing was written).
+  test('a host stating restoresView writes the unrounded pill name limit a Ctrl+wheel set, after the coalesce', async ({ page }) => {
+    await loadInited(page, { ...DEFAULT_SPEC, modalities: LONG, capabilities: { ...BASE_CAPS, exportPptx: true, copyResults: false, restoresView: true } });
+    await page.waitForTimeout(500);
+    const wheel = (deltaY: number) => page.evaluate((dy) => {
+      (window as any).__ic_stateCalls.length = 0;
+      const row = document.getElementById('modality-selector')!;
+      const r = row.querySelector('.modality-btn')!.getBoundingClientRect();
+      row.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, ctrlKey: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true }));
+      return (window as any).__ic_stateCalls.slice();
+    }, deltaY);
+    const savedLimit = () => page.evaluate(() => (window as any).__ic_state?.labelLimit);
+    // Coalesced, not written on the event itself.
+    expect(await wheel(-4)).toEqual([]);
+    // 20 * 1.15^0.04 = 20.112: still 20 shown, so the row is not repainted.
+    expect((await pillTexts(page))[0]).toBe('depth_anything_v2_l…');
+    await expect.poll(savedLimit).toBeCloseTo(20.1121, 4);
+  });
+
+  // Watched failing with `setLabelLimit(plan.labelLimit);` removed from restoreView (the pills stayed at 20).
+  test('a host stating restoresView shows each derived pill name at the saved limit after the first init', async ({ page }) => {
+    await page.addInitScript(() => { (window as any).__ic_state = { order: ['depth_anything_v2_large_run_01', 'depth_anything_v2_large_run_02'], hidden: [], tuple: 'scene_000', modality: 'depth_anything_v2_large_run_01', zoom: 1, panX: 0, panY: 0, labelLimit: 25 }; });
+    await loadInited(page, { ...DEFAULT_SPEC, modalities: LONG, capabilities: { ...BASE_CAPS, exportPptx: true, copyResults: false, restoresView: true } });
+    // A limit of 25: 24 characters and an ellipsis.
+    expect(await pillTexts(page)).toEqual(['depth_anything_v2_large_…', 'depth_anything_v2_large_…']);
+  });
 });
